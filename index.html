@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="description" content="KING X STREET — realistic 3D open-world driving game (Part 01 foundation)." />
+    <meta name="theme-color" content="#ffc20e" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="KING X" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icons/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="./icons/icon-192.png" sizes="192x192" type="image/png" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <title>KING X STREET</title>
+  </head>
+  <body>
+    <div id="loading" role="status" aria-live="polite">
+      <h1 class="loading-logo">KING X <span>STREET</span></h1>
+      <div class="loading-bar" aria-hidden="true"></div>
+      <p class="loading-text">Loading world…</p>
+    </div>
+
+    <canvas id="game-canvas" aria-label="KING X STREET 3D view"></canvas>
+    <div id="ui"></div>
+    <div id="toast" aria-live="polite"></div>
+
+    <noscript>
+      <p style="position:fixed;inset:0;display:grid;place-items:center;margin:0;padding:24px;text-align:center;background:#05070a;color:#f4f6f8;font-family:system-ui">
+        KING X STREET needs JavaScript and WebGL to run.
+      </p>
+    </noscript>
+
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>
