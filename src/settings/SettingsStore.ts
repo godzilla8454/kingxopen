@@ -1,8 +1,9 @@
 import { clamp } from '../core/random';
+import { DEFAULT_CAMERA_SETTINGS, sanitizeCameraSettings, type CameraSettings } from '../camera/CameraSettings';
 import { defaultQualityFor, detectDevice, type DeviceInfo } from './device';
 import { isQualityId, type QualityId } from './QualityPresets';
 
-export interface GameSettings {
+export interface GameSettings extends CameraSettings {
   version: 1;
   quality: QualityId;
   /** Fraction of the window's pixel count to render at (0.5 – 1). */
@@ -26,6 +27,7 @@ export function defaultSettings(device: DeviceInfo = detectDevice()): GameSettin
     volume: 0.7,
     showFps: true,
     adaptiveResolution: device.mobile,
+    ...DEFAULT_CAMERA_SETTINGS,
   };
 }
 
@@ -45,6 +47,7 @@ export function sanitizeSettings(raw: unknown, base: GameSettings): GameSettings
     showFps: typeof r.showFps === 'boolean' ? r.showFps : base.showFps,
     adaptiveResolution:
       typeof r.adaptiveResolution === 'boolean' ? r.adaptiveResolution : base.adaptiveResolution,
+    ...sanitizeCameraSettings(r, base),
   };
 }
 

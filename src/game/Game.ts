@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { AmbientAudio } from '../audio/AmbientAudio';
-import { ChaseCamera } from '../camera/ChaseCamera';
+import { CameraManager } from '../camera/CameraManager';
 import { OrbitCamera } from '../camera/OrbitCamera';
 import { DynamicResolution } from '../core/DynamicResolution';
 import { FpsCounter } from '../core/FpsCounter';
@@ -29,8 +29,6 @@ const WORLD_SEED = 20260101;
 /** Player spawn: right-hand lane, facing down the road (+X). */
 const SPAWN: VehicleSpawn = { x: 0, z: 3.6, heading: Math.PI / 2 };
 
-type CameraRig = OrbitCamera | ChaseCamera;
-
 /**
  * Top-level orchestrator. Owns the renderer, the scene, the cameras, input, UI,
  * the vehicle controller and the frame loop. Systems are updated from `frame()`
@@ -41,7 +39,7 @@ export class Game {
   private readonly render: RenderManager;
   private readonly scene = new THREE.Scene();
   private readonly orbit: OrbitCamera;
-  private readonly chase: ChaseCamera;
+  private readonly cameras: CameraManager;
   private readonly input: InputManager;
   private readonly touch: TouchControls;
   private readonly fps = new FpsCounter();
@@ -74,18 +72,19 @@ export class Game {
     this.render = new RenderManager(canvas, !isMobileDevice());
     const aspect = window.innerWidth / window.innerHeight;
     this.orbit = new OrbitCamera(aspect, cameraFarFor(this.quality));
-    this.chase = new ChaseCamera(aspect, cameraFarFor(this.quality));
+    this.cameras = new CameraManager(aspect, cameraFarFor(this.quality), this.store.get());
 
     this.input = new InputManager(canvas, {
       onPause: () => this.onEscape(),
       onFullscreen: () => void this.toggleFullscreen(),
-      onOrbit: (dx, dy) => this.activeCamera().drag(dx, dy),
-      onZoom: (dy) => this.activeCamera().zoom(dy),
+      onCamera: () => this.toggleCamera(),
+      onOrbit: (dx, dy) => this.onLook(dx, dy),
+      onZoom: (dy) => this.onZoomWheel(dy),
     });
 
     this.dynamicRes = new DynamicResolution((s) => this.render.setDynamicScale(s));
 
-    this.hud = new Hud({ onPause: () => this.pauseGame() });
+    this.hud = new Hud({ onPause: () => this.pauseGame(), onCamera: () => this.toggleCamera() });
     this.touch = new TouchControls(this.input);
     this.menu = new MainMenu({
       onPlay: () => this.play(),
@@ -131,8 +130,26 @@ export class Game {
   private play(): void {
     this.audio.unlock();
     this.state = 'playing';
-    this.chase.snap();
+    this.cameras.begin(this.store.get().defaultCamera);
+    this.hud.setCamera(this.cameras.currentMode);
     this.syncScreens();
+  }
+
+  /** C key and HUD button. Only while driving; the menu and settings have no camera switch. */
+  private toggleCamera(): void {
+    if (this.state !== 'playing') return;
+    this.cameras.toggle();
+    this.hud.setCamera(this.cameras.currentMode);
+  }
+
+  private onLook(dx: number, dy: number): void {
+    if (this.state === 'menu' || this.state === 'settings') this.orbit.drag(dx, dy);
+    else this.cameras.drag(dx, dy);
+  }
+
+  private onZoomWheel(dy: number): void {
+    if (this.state === 'menu' || this.state === 'settings') this.orbit.zoom(dy);
+    else this.cameras.zoom(dy);
   }
 
   private pauseGame(): void {
@@ -200,8 +217,9 @@ export class Game {
     this.audio.setActive(s === 'playing');
   }
 
-  private activeCamera(): CameraRig {
-    return this.state === 'menu' || this.state === 'settings' ? this.orbit : this.chase;
+  /** Camera the renderer uses for the current screen. */
+  private activeCamera(): THREE.PerspectiveCamera {
+    return this.state === 'menu' || this.state === 'settings' ? this.orbit.camera : this.cameras.camera;
   }
 
   // ------------------------------------------------------------- settings ---
@@ -215,7 +233,8 @@ export class Game {
     this.dynamicRes.setEnabled(s.adaptiveResolution);
     this.render.setDynamicScale(this.dynamicRes.value);
     this.orbit.setFar(cameraFarFor(q));
-    this.chase.setFar(cameraFarFor(q));
+    this.cameras.setFar(cameraFarFor(q));
+    this.cameras.setSettings(s);
     this.hud.setFpsVisible(s.showFps);
     this.audio.setVolume(s.volume);
 
@@ -235,6 +254,7 @@ export class Game {
     });
     this.controller = new VehicleController(this.world.colliders, SPAWN);
     if (snapshot) this.controller.restore(snapshot);
+    this.cameras.setOccluders(this.world.colliders.boxes);
     this.builtQuality = this.quality;
     console.info(
       `[KX] world built in ${Math.round(performance.now() - t0)} ms · quality ${this.quality.label} · ${this.world.resourceCount} GPU resources`,
@@ -264,7 +284,7 @@ export class Game {
       this.render.resize();
       const aspect = window.innerWidth / window.innerHeight;
       this.orbit.setAspect(aspect);
-      this.chase.setAspect(aspect);
+      this.cameras.setAspect(aspect);
     });
 
     document.addEventListener('visibilitychange', () => {
@@ -314,19 +334,24 @@ export class Game {
     const driving = this.state === 'playing' || this.state === 'paused';
 
     if (controller && this.state === 'playing') {
-      if (input.reset) controller.reset();
+      if (input.reset) {
+        controller.reset();
+        this.cameras.snap(); // place the view at once; no sweep across the road
+      }
       controller.update(dt, input);
     }
 
     if (controller && world) {
       world.vehicle.sync(controller.pose, dt, controller.isBraking);
+      // Cabin interior only when driving from the driver's seat (not on the menu turntable).
+      world.vehicle.setCockpitVisible(driving && this.cameras.currentMode === 'first');
       if (driving) {
-        this.chase.update(dt, controller.pose);
+        this.cameras.update(dt, controller.pose, world.vehicle);
       } else {
         this.orbit.target.set(controller.pose.x, 0.8, controller.pose.z);
         this.orbit.update(dt, 'menu');
       }
-      world.update(this.activeCamera().camera.position);
+      world.update(this.activeCamera().position);
     }
 
     if (this.state === 'playing') {
@@ -337,7 +362,7 @@ export class Game {
       }
     }
 
-    this.render.render(this.scene, this.activeCamera().camera);
+    this.render.render(this.scene, this.activeCamera());
 
     const snap = this.fps.tick(now, this.render.renderer);
     if (snap) {
@@ -361,6 +386,9 @@ export class Game {
       steer: +p.steer.toFixed(3),
       spin: +this.world.vehicle.wheelSpin.toFixed(2),
       state: this.state,
+      camera: this.cameras.currentMode,
+      camPos: this.cameras.camera.position.toArray().map((v) => +v.toFixed(2)),
+      camBlend: this.cameras.transitioning,
     });
   }
 }

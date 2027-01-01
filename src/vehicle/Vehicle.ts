@@ -5,6 +5,7 @@ import { clamp } from '../core/random';
 import type { VehiclePose } from './VehiclePhysics';
 import { createCarModelParts, WHEEL_FRONT_Z, WHEEL_HALF_TRACK, WHEEL_RADIUS, WHEEL_REAR_Z } from './CarModel';
 import { WheelSystem, type WheelMount } from './WheelSystem';
+import { createCockpit, STEERING_VISUAL_RATIO, type Cockpit } from './CarInterior';
 
 /** Height of the road surface the tyres rest on (road mesh sits at y = 0.02). */
 export const ROAD_CONTACT_Y = 0.02;
@@ -21,6 +22,7 @@ export class Vehicle {
   private pitch = 0;
   private roll = 0;
   private tailIntensity = 0.35;
+  private readonly cockpit: Cockpit;
 
   constructor(tracker: ResourceTracker, q: QualityPreset) {
     const parts = createCarModelParts(tracker, q.shadows);
@@ -37,6 +39,21 @@ export class Vehicle {
       { position: new THREE.Vector3(WHEEL_HALF_TRACK, WHEEL_RADIUS, WHEEL_REAR_Z), steerable: false },
     ];
     this.wheels = new WheelSystem(this.root, parts.wheelGeometry, parts.wheelMaterial, mounts, q.shadows);
+
+    // Driver's cabin lives inside the body, so it pitches and rolls with it. Hidden in third person.
+    this.cockpit = createCockpit(tracker);
+    this.body.add(this.cockpit.group, this.cockpit.eyeAnchor);
+    this.cockpit.group.visible = false;
+  }
+
+  /** Driver's eye anchor (first-person camera position and orientation). */
+  get eyeAnchor(): THREE.Object3D {
+    return this.cockpit.eyeAnchor;
+  }
+
+  /** Shows the cabin interior (first person) or hides it (third person). */
+  setCockpitVisible(visible: boolean): void {
+    this.cockpit.group.visible = visible;
   }
 
   /** Accumulated wheel roll in radians. */
@@ -50,6 +67,8 @@ export class Vehicle {
     this.root.rotation.y = pose.heading;
 
     this.wheels.update(dt, pose.speed, pose.steer);
+    // Steering wheel follows the real front-wheel angle (visual ratio only).
+    this.cockpit.steeringSpin.rotation.z = pose.steer * STEERING_VISUAL_RATIO;
 
     // Body pitch (nose dips under braking) and roll (leans away from the turn).
     const k = 1 - Math.exp(-dt * 10);
@@ -64,5 +83,8 @@ export class Vehicle {
       this.tailIntensity = tailTarget;
       this.tailMaterial.emissiveIntensity = tailTarget;
     }
+
+    // Eye and mirror world transforms must be current before the camera reads them.
+    this.root.updateMatrixWorld(true);
   }
 }

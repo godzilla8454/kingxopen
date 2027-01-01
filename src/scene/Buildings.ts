@@ -88,7 +88,7 @@ export function createBuildings(opts: BuildingOptions): THREE.Group {
       const h = rnd() < 0.72 ? range(rnd, 9, 25) : range(rnd, 26, 66);
       const z = side * (BUILDING_SETBACK_Z + d / 2);
       push(x + w / 2, buildingGeometry(x + w / 2, z, w, h, d, pick(rnd, WALL_COLORS)));
-      opts.colliders.push({ minX: x, maxX: x + w, minZ: z - d / 2, maxZ: z + d / 2 });
+      opts.colliders.push({ minX: x, maxX: x + w, minZ: z - d / 2, maxZ: z + d / 2, top: h });
       x += w + gap;
     }
   }

@@ -1,3 +1,4 @@
+import { CAMERA_LIMITS, type CameraMode, type CameraSettings } from '../camera/CameraSettings';
 import { detectDevice } from '../settings/device';
 import { QUALITY_PRESETS, type QualityId } from '../settings/QualityPresets';
 import {
@@ -11,6 +12,15 @@ import { el, setShown } from './dom';
 export interface SettingsCallbacks {
   onBack(): void;
   onToggleFullscreen(): void;
+}
+
+type CamSliderKey = Exclude<keyof CameraSettings, 'defaultCamera'>;
+
+interface CamSlider {
+  key: CamSliderKey;
+  input: HTMLInputElement;
+  value: HTMLElement;
+  format: (v: number) => string;
 }
 
 const QUALITY_HINTS: Record<QualityId, string> = {
@@ -31,6 +41,8 @@ export class SettingsPanel {
   private readonly adaptiveButton: HTMLButtonElement;
   private readonly fullscreenButton: HTMLButtonElement;
   private readonly qualityHint: HTMLElement;
+  private readonly camButtons = new Map<CameraMode, HTMLButtonElement>();
+  private readonly camSliders: CamSlider[] = [];
 
   constructor(private readonly store: SettingsStore, cb: SettingsCallbacks) {
     const device = detectDevice();
@@ -84,6 +96,22 @@ export class SettingsPanel {
       'aria-pressed': 'false',
       onclick: () => this.store.update({ adaptiveResolution: !this.store.get().adaptiveResolution }),
     });
+    const camModeRow = el(
+      'div',
+      { class: 'segmented', role: 'group', 'aria-label': 'Default camera' },
+      ...(['third', 'first'] as CameraMode[]).map((mode) => {
+        const btn = el('button', {
+          class: 'seg-btn',
+          type: 'button',
+          'aria-pressed': 'false',
+          text: mode === 'third' ? 'THIRD-PERSON' : 'FIRST-PERSON',
+          onclick: () => this.store.update({ defaultCamera: mode }),
+        });
+        this.camButtons.set(mode, btn);
+        return btn;
+      }),
+    );
+
     this.fullscreenButton = el('button', { class: 'menu-btn small', type: 'button', onclick: cb.onToggleFullscreen },
       el('span', { class: 'menu-btn-label', text: 'FULLSCREEN' }));
 
@@ -117,6 +145,17 @@ export class SettingsPanel {
           { class: 'setting-group' },
           el('div', { class: 'setting-label' }, 'VOLUME ', this.volValue),
           this.volInput,
+        ),
+        el(
+          'div',
+          { class: 'setting-group camera-settings' },
+          el('div', { class: 'setting-label', text: 'CAMERA' }),
+          el('p', { class: 'hint', text: 'Press C while driving to switch views. Starts in the default view on PLAY.' }),
+          camModeRow,
+          this.camSlider('cameraDistance', 'FOLLOW DISTANCE', (v) => `${v.toFixed(1)} m`),
+          this.camSlider('cameraHeight', 'CAMERA HEIGHT', (v) => `${v.toFixed(1)} m`),
+          this.camSlider('cameraSmoothness', 'FOLLOW SMOOTHNESS', (v) => `${v}`),
+          this.camSlider('cameraSensitivity', 'ROTATION SENSITIVITY', (v) => `${Math.round(v * 100)}%`),
         ),
         el(
           'div',
@@ -158,8 +197,35 @@ export class SettingsPanel {
     this.sync(this.store.get());
   }
 
+  /** Slider row for one camera setting. Ranges and steps come from CAMERA_LIMITS. */
+  private camSlider(key: CamSliderKey, label: string, format: (v: number) => string): HTMLElement {
+    const lim = CAMERA_LIMITS[key === 'cameraDistance' ? 'distance' : key === 'cameraHeight' ? 'height' : key === 'cameraSmoothness' ? 'smoothness' : 'sensitivity'];
+    const value = el('span', { class: 'value' });
+    const input = el('input', {
+      type: 'range',
+      min: lim.min,
+      max: lim.max,
+      step: lim.step,
+      'aria-label': label.toLowerCase(),
+      oninput: (e: Event) => this.store.update({ [key]: Number((e.target as HTMLInputElement).value) } as Partial<GameSettings>),
+    });
+    this.camSliders.push({ key, input, value, format });
+    return el('div', { class: 'setting-group' }, el('div', { class: 'setting-label' }, `${label} `, value), input);
+  }
+
   /** Reflects the current settings in every control. */
   sync(s: GameSettings): void {
+    for (const [mode, btn] of this.camButtons) {
+      const active = mode === s.defaultCamera;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    }
+    for (const c of this.camSliders) {
+      const v = s[c.key];
+      c.input.value = String(v);
+      c.value.textContent = c.format(v);
+    }
+
     for (const [id, btn] of this.qualityButtons) {
       const active = id === s.quality;
       btn.classList.toggle('active', active);

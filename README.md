@@ -174,3 +174,42 @@ Proprietary — all rights reserved (update when a licence is chosen).
 - `VehicleController.pose` is the single source for camera, model and HUD. Part 03 can add first-person
   and other camera modes that read the same pose.
 - `TestWorld.colliders` is where future streamed chunks will register their obstacles.
+
+## Part 03 — advanced camera system
+
+### Controls
+
+| Action | Desktop | Android |
+| --- | --- | --- |
+| Switch third / first person | `C`, or the `3RD` / `1ST` HUD button | the `3RD / 1ST` button (top right, while driving) |
+| Drag to look around | mouse drag (third: orbit, first: look) | — |
+| Zoom (third person) | mouse wheel | — |
+| Recentre the view | — (automatic after idle: 2 s first person, 2.5 s third person) | — |
+
+### What was added
+
+- **Third-person camera** (`src/camera/ThirdPersonCamera.ts`). Follows behind the car with critically damped springs, so steady driving has no lag and collisions are absorbed without a velocity step. Distance and height come from Settings. The view looks ahead of the car, widens slightly and pulls back a little at high speed.
+- **First-person camera** (`src/camera/FirstPersonCamera.ts`). The eye sits at the driver's seat (`DRIVER_EYE`, 1.12 m above the road) and looks along the car's forward axis. Drag looks around within about ±92° yaw and ±29° pitch. The view recentres after 2 s idle.
+- **Camera manager** (`src/camera/CameraManager.ts`). The only driving camera (replaces `ChaseCamera`). Switching blends over 0.6 s in car-local coordinates, so the view rides with the car. There is no black frame and no teleport. Orientation and FOV blend too.
+- **Collision** (`src/camera/CameraCollision.ts`). The camera is pulled in when a building, parked car or other box blocks the view. It recovers slowly after the obstruction clears. It never goes below 0.5 m above the road.
+- **Cockpit** (`src/vehicle/CarInterior.ts`, built into `Vehicle.ts`). A basic interior (dashboard, steering wheel, seat, mirrors) is added inside the existing car model, which is unchanged. The wheel rotates with the real steer angle (visual ratio 3), and the cockpit is shown only in first person.
+- **Settings** (Settings → CAMERA). Default camera mode (third or first), follow distance (4.5–14 m), camera height (1.6–5 m), follow smoothness (1–10) and rotation sensitivity (30–200%). All are saved in `kingx-street:settings:v1` and restored on load.
+- **Touch** (`src/input/TouchControls.ts`). A dedicated 64×56 px camera button, outside the driving pads. On touch screens the HUD copy is hidden to avoid duplicate controls. The touch layer blocks page scroll.
+- **Static colliders.** Buildings and parked cars now report their height (`top`) in `WorldColliders`, so the camera can see over low objects.
+
+### Architecture notes
+
+- `Game` owns one `CameraManager` for driving and keeps `OrbitCamera` only for the menu and settings screens.
+- The camera reads `VehicleController.pose` (interpolated) and the occluder list from `world.colliders.boxes`.
+
+### Known limitations
+
+- Collision is a ray against the axis-aligned box colliders (buildings, parked cars, kerbs). It does not test arbitrary meshes or slopes.
+- Mirrors are drawn as simple geometry and do not show a reflected view.
+- Camera smoothing and collision were verified with headless simulation (see below). Frame-rate behaviour on real Android hardware has not been measured.
+
+### Testing performed
+
+- Camera unit checks (45/45): third-person follow at 300+ km/h (lag 0.003 m), no jumps when steering at 30, 200 and 340 km/h, occlusion by buildings and parked cars, recovery, first-person eye position and direction, wheel rotation, blend smoothness, and settings clamping.
+- Browser drive test (43/43, desktop and Android viewport): driving controls and speedometer still work, C key and HUD button switch cameras while moving, the Android button switches cameras, there is no page scroll, settings persist across a reload, and the default mode is used on PLAY. No critical console errors.
+- `npm run build` (`tsc --noEmit && vite build`) succeeds.

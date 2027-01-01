@@ -71,6 +71,27 @@ export class TouchControls {
       input.requestReset();
     });
 
+    // Camera switch: a large touch target, outside the driving pads so it never overlaps them.
+    const cameraButton = el(
+      'button',
+      {
+        class: 'touch-btn touch-cam',
+        type: 'button',
+        'aria-label': 'Switch camera: third-person or first-person',
+        'data-action': 'camera',
+      },
+      '3RD / 1ST',
+    );
+    cameraButton.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      cameraButton.classList.add('active');
+      input.requestCamera();
+    });
+    const clearCam = (): void => cameraButton.classList.remove('active');
+    cameraButton.addEventListener('pointerup', clearCam);
+    cameraButton.addEventListener('pointercancel', clearCam);
+    cameraButton.addEventListener('pointerleave', clearCam);
+
     this.root = el(
       'div',
       { class: 'touch-controls hidden', 'aria-label': 'Touch controls' },
@@ -78,6 +99,7 @@ export class TouchControls {
       el('div', { class: 'touch-pad right' }, ...RIGHT.map(make)),
       make(HANDBRAKE),
       resetButton,
+      cameraButton,
     );
     // Stop the browser from scrolling, zooming or opening the long-press menu over the controls.
     this.root.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });

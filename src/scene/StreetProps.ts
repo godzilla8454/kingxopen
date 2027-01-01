@@ -87,7 +87,7 @@ export function createParkedCars(
     const z = (rnd() < 0.5 ? -1 : 1) * PARKED_CAR_Z;
     const yaw = Math.PI / 2 + (rnd() - 0.5) * 0.05;
     mesh.setMatrixAt(i, matrixOf([x, 0, z], [0, yaw, 0]));
-    colliders.push({ minX: x - 2.15, maxX: x + 2.15, minZ: z - 0.93, maxZ: z + 0.93 });
+    colliders.push({ minX: x - 2.15, maxX: x + 2.15, minZ: z - 0.93, maxZ: z + 0.93, top: 1.45 });
     mesh.setColorAt(i, new THREE.Color(pick(rnd, CAR_PALETTE)));
   }
   mesh.instanceMatrix.needsUpdate = true;

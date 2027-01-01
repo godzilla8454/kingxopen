@@ -20,6 +20,8 @@ export type TouchAction = 'steerLeft' | 'steerRight' | 'throttle' | 'brake' | 'h
 export interface InputHandlers {
   onPause(): void;
   onFullscreen(): void;
+  /** C key or the HUD camera button: switch between third- and first-person. */
+  onCamera(): void;
   onOrbit(dx: number, dy: number): void;
   onZoom(deltaY: number): void;
 }
@@ -48,6 +50,10 @@ export class InputManager {
     }
     if (e.code === 'KeyF' && !e.repeat) {
       this.handlers.onFullscreen();
+      return;
+    }
+    if (e.code === 'KeyC') {
+      if (!e.repeat) this.handlers.onCamera();
       return;
     }
     if (e.code === 'KeyR') {
@@ -116,6 +122,11 @@ export class InputManager {
   setTouch(action: TouchAction, down: boolean): void {
     if (down) this.touch.add(action);
     else this.touch.delete(action);
+  }
+
+  /** Camera switch from a touch button (same action as the C key). */
+  requestCamera(): void {
+    this.handlers.onCamera();
   }
 
   /** Queues a vehicle reset; consumed by the next poll(). */

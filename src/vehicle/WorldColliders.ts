@@ -7,6 +7,8 @@ export interface GroundBox {
   maxX: number;
   minZ: number;
   maxZ: number;
+  /** Height of the obstacle in metres. Omitted = full height (used by the camera occlusion test). */
+  top?: number;
 }
 
 /** Collision radius of each of the two body circles. */

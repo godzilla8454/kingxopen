@@ -5,6 +5,7 @@ import { el, setShown } from './dom';
 
 export interface HudCallbacks {
   onPause(): void;
+  onCamera(): void;
 }
 
 type PerfKey = 'fps' | 'low' | 'frame' | 'draws' | 'tris' | 'geo' | 'tex' | 'quality';
@@ -23,6 +24,7 @@ export class Hud {
   private readonly fillBrake: HTMLElement;
   private readonly chipSpace: HTMLElement;
   private readonly speedValue: HTMLElement;
+  private readonly camButton: HTMLButtonElement;
   private readonly gearSpans: Record<Gear, HTMLElement>;
   private lastInputKey = '';
   private lastSpeed = -1;
@@ -59,6 +61,22 @@ export class Hud {
     this.fillBrake = el('i', { class: 'fill brake' });
     this.chipSpace = el('span', { class: 'chip', text: 'SPACE' });
 
+    this.camButton = el(
+      'button',
+      {
+        class: 'hud-cam',
+        type: 'button',
+        tabindex: -1, // keep out of the tab order so Space stays the handbrake
+        'aria-label': 'Switch camera',
+        text: '3RD',
+      },
+    );
+    // pointerdown (not click) for an instant response on touch. preventDefault stops focus and ghost clicks.
+    this.camButton.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      cb.onCamera();
+    });
+
     this.speedValue = el('span', { class: 'speed-value', text: '0' });
     this.gearSpans = {
       R: el('span', { class: 'gear', text: 'R' }),
@@ -84,6 +102,7 @@ export class Hud {
         { class: 'hud-pause', type: 'button', 'aria-label': 'Pause', onclick: cb.onPause },
         '❚❚',
       ),
+      this.camButton,
       el(
         'div',
         { class: 'hud-meters' },
@@ -94,11 +113,19 @@ export class Hud {
       ),
       el('div', {
         class: 'hud-hint',
-        text: 'W/↑ gas · S/↓ brake & reverse · A/D steer · SPACE handbrake · R reset · ESC pause · F fullscreen',
+        text: 'W/↑ gas · S/↓ brake & reverse · A/D steer · SPACE handbrake · C camera · R reset · ESC pause · F fullscreen',
       }),
     );
     // The right half of the bidirectional steer bar is attached next to the left one.
     this.root.querySelector('.bar.bidir')?.appendChild(this.fillRight);
+  }
+
+  /** Shows the active camera on the HUD button (3RD / 1ST). */
+  setCamera(mode: 'third' | 'first'): void {
+    const label = mode === 'third' ? '3RD' : '1ST';
+    if (this.camButton.textContent === label) return;
+    this.camButton.textContent = label;
+    this.camButton.setAttribute('aria-label', `Camera: ${mode === 'third' ? 'third-person' : 'first-person'}. Switch camera`);
   }
 
   setFpsVisible(visible: boolean): void {
