@@ -95,7 +95,7 @@ export class Hud {
       'div',
       { class: 'hud hidden', 'aria-label': 'Heads-up display' },
       this.fpsPanel,
-      el('div', { class: 'hud-title' }, 'KING X STREET', el('span', { text: 'TEST TRACK' })),
+      el('div', { class: 'hud-title' }, 'KING X STREET', el('span', { text: 'KING CITY' })),
       speedo,
       el(
         'button',

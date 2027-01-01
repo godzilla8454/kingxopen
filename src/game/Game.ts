@@ -8,7 +8,8 @@ import { RenderManager } from '../core/RenderManager';
 import { InputManager } from '../input/InputManager';
 import { TouchControls } from '../input/TouchControls';
 import { InstallPrompt } from '../pwa/install';
-import { TestWorld } from '../scene/TestWorld';
+import { KingCity } from '../world/cities/KingCity/KingCity';
+import type { CityWorld } from '../world/cities/CityTypes';
 import { detectDevice, isMobileDevice } from '../settings/device';
 import { cameraFarFor, QUALITY_PRESETS, type QualityPreset } from '../settings/QualityPresets';
 import { SettingsStore, type GameSettings } from '../settings/SettingsStore';
@@ -17,7 +18,7 @@ import { MainMenu } from '../ui/MainMenu';
 import { PauseMenu } from '../ui/PauseMenu';
 import { SettingsPanel } from '../ui/SettingsPanel';
 import { showToast } from '../ui/Toast';
-import { VehicleController, type VehicleSnapshot, type VehicleSpawn } from '../vehicle/VehicleController';
+import { VehicleController, type VehicleSnapshot } from '../vehicle/VehicleController';
 
 /**
  * Screens: menu → playing ⇄ paused. Settings can be opened from the menu or
@@ -26,8 +27,6 @@ import { VehicleController, type VehicleSnapshot, type VehicleSpawn } from '../v
 export type GameState = 'menu' | 'playing' | 'paused' | 'settings';
 
 const WORLD_SEED = 20260101;
-/** Player spawn: right-hand lane, facing down the road (+X). */
-const SPAWN: VehicleSpawn = { x: 0, z: 3.6, heading: Math.PI / 2 };
 
 /**
  * Top-level orchestrator. Owns the renderer, the scene, the cameras, input, UI,
@@ -52,7 +51,7 @@ export class Game {
   private readonly settingsPanel: SettingsPanel;
   private readonly uiRoot: HTMLElement;
 
-  private world: TestWorld | null = null;
+  private world: CityWorld | null = null;
   private controller: VehicleController | null = null;
   private builtQuality: QualityPreset | null = null;
   private quality: QualityPreset;
@@ -246,15 +245,15 @@ export class Game {
     // Keep the car where it is when the world is rebuilt for a quality change.
     const snapshot: VehicleSnapshot | null = this.controller ? this.controller.snapshot() : null;
     if (this.world) this.world.dispose();
-    this.world = new TestWorld({
+    this.world = new KingCity({
       scene: this.scene,
       renderer: this.render.renderer,
       quality: this.quality,
       seed: WORLD_SEED,
     });
-    this.controller = new VehicleController(this.world.colliders, SPAWN);
+    this.controller = new VehicleController(this.world.colliders, this.world.spawn);
     if (snapshot) this.controller.restore(snapshot);
-    this.cameras.setOccluders(this.world.colliders.boxes);
+    this.cameras.setOccluders(this.world.occluders);
     this.builtQuality = this.quality;
     console.info(
       `[KX] world built in ${Math.round(performance.now() - t0)} ms · quality ${this.quality.label} · ${this.world.resourceCount} GPU resources`,
@@ -351,7 +350,7 @@ export class Game {
         this.orbit.target.set(controller.pose.x, 0.8, controller.pose.z);
         this.orbit.update(dt, 'menu');
       }
-      world.update(this.activeCamera().position);
+      world.update(this.activeCamera().position, world.vehicle.root.position);
     }
 
     if (this.state === 'playing') {

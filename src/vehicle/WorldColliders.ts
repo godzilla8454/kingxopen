@@ -11,6 +11,14 @@ export interface GroundBox {
   top?: number;
 }
 
+/** Solid vertical cylinder on the ground plane (roundabout islands, planters). */
+export interface GroundCircle {
+  cx: number;
+  cz: number;
+  r: number;
+  top?: number;
+}
+
 /** Collision radius of each of the two body circles. */
 export const BODY_RADIUS = 1.0;
 /** Distance from the car centre to each body circle (front and rear). */
@@ -26,13 +34,19 @@ const BOX_RESTITUTION = 0.05;
  */
 export class WorldColliders {
   readonly boxes: GroundBox[] = [];
-  /** Kerb line: the car's body circles may not cross |z| > curbZ. */
+  readonly circles: GroundCircle[] = [];
+  /** Kerb line: the car's body circles may not cross |z| > curbZ (Infinity = no kerb wall). */
   readonly curbZ: number;
   readonly worldLimitX: number;
 
-  constructor(roadHalfWidth: number, worldHalfLength: number) {
-    this.curbZ = roadHalfWidth - 0.3;
-    this.worldLimitX = worldHalfLength - 5;
+  /**
+   * `roadHalfWidth` and `worldHalfLength` describe a single straight street with a kerb
+   * wall and an end limit. Pass null for both in an open network (like KING CITY), where
+   * the solid boxes and circles are the only obstacles.
+   */
+  constructor(roadHalfWidth: number | null = null, worldHalfLength: number | null = null) {
+    this.curbZ = roadHalfWidth === null ? Infinity : roadHalfWidth - 0.3;
+    this.worldLimitX = worldHalfLength === null ? Infinity : worldHalfLength - 5;
   }
 
   /** Pushes the vehicle out of every obstacle and removes velocity going into them. */
@@ -99,6 +113,24 @@ export class WorldColliders {
         else { nx = 0; nz = 1; }
         pen = m + R;
       }
+      p.x += nx * pen;
+      p.z += nz * pen;
+      p.bounce(nx, nz, BOX_RESTITUTION);
+    }
+
+    // Solid discs: circle vs circle.
+    const px = p.x + p.forwardX * offset;
+    const pz = p.z + p.forwardZ * offset;
+    for (const c of this.circles) {
+      const dx = px - c.cx;
+      const dz = pz - c.cz;
+      const min = R + c.r;
+      const d2 = dx * dx + dz * dz;
+      if (d2 >= min * min) continue;
+      const d = Math.sqrt(d2);
+      const nx = d > 1e-6 ? dx / d : 1;
+      const nz = d > 1e-6 ? dz / d : 0;
+      const pen = min - d;
       p.x += nx * pen;
       p.z += nz * pen;
       p.bounce(nx, nz, BOX_RESTITUTION);

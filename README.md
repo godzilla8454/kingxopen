@@ -213,3 +213,27 @@ Proprietary — all rights reserved (update when a licence is chosen).
 - Camera unit checks (45/45): third-person follow at 300+ km/h (lag 0.003 m), no jumps when steering at 30, 200 and 340 km/h, occlusion by buildings and parked cars, recovery, first-person eye position and direction, wheel rotation, blend smoothness, and settings clamping.
 - Browser drive test (43/43, desktop and Android viewport): driving controls and speedometer still work, C key and HUD button switch cameras while moving, the Android button switches cameras, there is no page scroll, settings persist across a reload, and the default mode is used on PLAY. No critical console errors.
 - `npm run build` (`tsc --noEmit && vite build`) succeeds.
+
+## Part 04 — KING CITY
+
+Location: `src/world/cities/KingCity/`
+
+| Module | Role |
+| --- | --- |
+| `CityLayout.ts` | Road strips, roundabouts, lots, landmark sites, districts, spawn, validation |
+| `CityBlocks.ts` | Rectangle helpers; splits roads and blocks without overlap |
+| `CityRoads.ts` | Asphalt, lane markings, crosswalks, parking bays, roundabouts, signals, signs, barriers |
+| `CityBuildings.ts` | Towers, offices, hotels, shops, restaurants, houses, apartments, garages, warehouses; per-district palettes |
+| `CityLandmarks.ts` | KING TOWER, KING MALL, KING ARENA (stadium), KING PARK, KING FUEL |
+| `CityEnvironment.ts` | Street lights, signals, benches, bus shelters, fences, instanced trees |
+| `CityCollisions.ts` | Open-network collision model (blocks, landmarks, perimeter, islands) |
+| `PartBin.ts` | Groups parts by material family and 150 m chunk; chunks show/hide by distance |
+| `KingCity.ts` | Implements `CityWorld`; builds everything, loads chunks, disposes |
+
+- Districts: downtown, commercial, residential, industrial, entertainment, outskirts. Each has its own building rules and palette.
+- Roads: 7×7 grid of avenues and streets. Centre lines reach the city edge as highway connection points. The perimeter is closed with a concrete barrier.
+- Collision: blocks and landmarks are solid boxes; roundabout islands are solid discs; roads are never obstacles. The kerb clamp and world limit are not used in this city.
+- Quality: LOW/MEDIUM/HIGH control tree count, lamp spacing, shadows, fog distance, anisotropy and chunk load distance. Trees use instancing.
+- `TestWorld`, `Ground`, `Buildings` and `StreetProps` were removed; the city replaces them as the Play target.
+
+Known limitations: parked cars are not modelled (bays are painted only); there is no navigation system; the city edge is a closed barrier, so highway exits are reserved as data but not yet connected (Part 07).
