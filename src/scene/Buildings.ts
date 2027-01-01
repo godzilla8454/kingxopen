@@ -3,6 +3,7 @@ import type { ResourceTracker } from '../core/ResourceTracker';
 import { pick, range, type Random } from '../core/random';
 import type { QualityPreset } from '../settings/QualityPresets';
 import { BUILDING_SETBACK_Z, WORLD_HALF_LENGTH } from './constants';
+import type { GroundBox } from '../vehicle/WorldColliders';
 import { mergeParts } from './geometryUtils';
 
 const FACADE_TILE_M = 8;
@@ -52,6 +53,8 @@ interface BuildingOptions {
   rnd: Random;
   facade: THREE.Texture;
   aniso: number;
+  /** Receives one collision box per street-side building. */
+  colliders: GroundBox[];
 }
 
 /**
@@ -85,6 +88,7 @@ export function createBuildings(opts: BuildingOptions): THREE.Group {
       const h = rnd() < 0.72 ? range(rnd, 9, 25) : range(rnd, 26, 66);
       const z = side * (BUILDING_SETBACK_Z + d / 2);
       push(x + w / 2, buildingGeometry(x + w / 2, z, w, h, d, pick(rnd, WALL_COLORS)));
+      opts.colliders.push({ minX: x, maxX: x + w, minZ: z - d / 2, maxZ: z + d / 2 });
       x += w + gap;
     }
   }

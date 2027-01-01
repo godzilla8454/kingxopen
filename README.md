@@ -3,7 +3,7 @@
 Realistic 3D open-world driving game built with **Three.js + TypeScript + Vite**, delivered as an
 installable **PWA** for Android and desktop.
 
-This repository currently contains **Part 01 — Game Foundation** (of 15).
+This repository currently contains **Parts 01–02** (Game Foundation, 3D Player & Vehicle System) of 15.
 
 ## Quick start
 
@@ -41,7 +41,7 @@ The service worker and "Install" prompt only work on HTTPS or `localhost`.
 - **Input foundation**: keyboard (WASD + arrows, Space reserved, Esc pause, F fullscreen),
   pointer drag/wheel for the camera, and on-screen touch controls (steer ◀ ▶, GAS, BRAKE, SPACE)
   shown while driving on touch devices. Input is exposed as one `InputState` object per frame.
-  The car does **not** move yet — the HUD shows the input meters only.
+  Driving controls are described in *Part 02* below.
 - **PWA**: valid manifest (`manifest.webmanifest`), 192/512/maskable/Apple/favicon icons,
   a service worker that precaches the verified app shell, and an install hook.
 - **Mobile**: responsive layout with safe-area insets, 48 px+ touch targets, LOW default on phones
@@ -109,7 +109,6 @@ src/
 
 ## Known limitations (Part 01)
 
-- The car does not drive. Inputs are visible in the HUD only; physics starts in Part 02.
 - GARAGE and WORLD MAP are placeholders (disabled, "COMING SOON").
 - EXIT cannot close a browser tab from script in most browsers; it shows a hint instead.
 - Audio is procedural (engine drone + wind + click). No sample-based sound yet.
@@ -117,6 +116,7 @@ src/
   coarsely (for example, a 6 GB phone may report 4 GB). The user can override quality in Settings.
 - Touch controls are shown on touch devices only, and the mobile layout was checked on emulated
   viewports, not on a physical phone.
+- Vehicle physics is arcade-style (no tyre model, no suspension forces). Trees and lamps are not collision shapes.
 - Shadows only fall on the area near the car (sun shadow frustum ±70 m).
 - Icons are simple generated placeholders; replace `scripts/generate-icons.mjs` artwork later.
 
@@ -130,3 +130,44 @@ run came from a software GPU and do not represent real phones.
 ## Licence
 
 Proprietary — all rights reserved (update when a licence is chosen).
+
+## Part 02 — 3D player & vehicle system
+
+### Controls
+
+| Action | Keyboard | Touch |
+| --- | --- | --- |
+| Accelerate | W / ↑ | GAS |
+| Brake / reverse | S / ↓ (brakes while moving, reverses from a stop) | BRAKE / REV |
+| Steer | A / ← , D / → | ◀ ▶ (hold both with GAS) |
+| Handbrake | SPACE | HAND |
+| Reset car to spawn | R | RESET |
+| Pause | ESC / ❚❚ | ❚❚ |
+| Camera drag / zoom | mouse drag / wheel | drag the scene / — |
+
+### What was added
+
+- **Vehicle** (`src/vehicle/`): a procedural car (extruded body, glass cabin, emissive head/tail lights,
+  four wheels with tyres, rims and spokes) built from about 8 draw calls. Replaces the Part 01 placeholder.
+- **Physics** (`VehiclePhysics.ts`): an arcade model, with no third-party engine. It covers engine force,
+  braking, reverse, drag and rolling resistance, speed-dependent steering, smooth yaw, and a sideways
+  velocity term that gives controlled slides under the handbrake. All values are in one `TUNING` object.
+- **Controller** (`VehicleController.ts`): fixed 120 Hz physics step with an accumulator and interpolated
+  rendering, so motion stays smooth at any frame rate. Caps the steps per frame to avoid a spiral on slow devices.
+- **Collisions** (`WorldColliders.ts`): the car is two circles (front and rear) tested against solid boxes
+  (street-side buildings and parked cars), the kerb lines and the world edge.
+- **Wheels** (`WheelSystem.ts`): wheels roll with the real speed, stop when the car stops, and the front pair
+  steers. The body pitches under braking and leans in turns.
+- **Chase camera** (`src/camera/ChaseCamera.ts`): stays behind the car, eases to its heading, pulls back
+  slightly with speed, never drops below 1.2 m, and recentres after a pause in drag input. The menu keeps
+  the turntable orbit camera.
+- **HUD**: speedometer (km/h from the real ground velocity), R / N / D gear indicator, and control help.
+- **Touch**: each button captures its own pointer, so steer and gas work together. The page does not
+  scroll while the controls are in use. The handbrake sits above the pedals so it never overlaps the steering pad.
+
+### Architecture notes for Part 03
+
+- `Game.frame()` runs: input → `VehicleController.update` → `Vehicle.sync` → camera → world → render.
+- `VehicleController.pose` is the single source for camera, model and HUD. Part 03 can add first-person
+  and other camera modes that read the same pose.
+- `TestWorld.colliders` is where future streamed chunks will register their obstacles.

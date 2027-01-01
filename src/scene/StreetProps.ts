@@ -3,6 +3,7 @@ import type { ResourceTracker } from '../core/ResourceTracker';
 import { pick, range, type Random } from '../core/random';
 import type { QualityPreset } from '../settings/QualityPresets';
 import { LAMP_Z, PARKED_CAR_Z, TREE_Z, WORLD_HALF_LENGTH } from './constants';
+import type { GroundBox } from '../vehicle/WorldColliders';
 import { matrixOf, mergeParts, part } from './geometryUtils';
 
 const LAMP_POLE = '#2f343b';
@@ -67,7 +68,12 @@ export function createTrees(tracker: ResourceTracker, q: QualityPreset, rnd: Ran
 }
 
 /** Parked placeholder cars: one merged unit geometry tinted per instance. */
-export function createParkedCars(tracker: ResourceTracker, q: QualityPreset, rnd: Random): THREE.InstancedMesh {
+export function createParkedCars(
+  tracker: ResourceTracker,
+  q: QualityPreset,
+  rnd: Random,
+  colliders: GroundBox[],
+): THREE.InstancedMesh {
   const unit = mergeParts([
     part(new THREE.BoxGeometry(1.85, 0.75, 4.3).translate(0, 0.5, 0), '#ffffff'),
     part(new THREE.BoxGeometry(1.6, 0.6, 2.3).translate(0, 1.1, -0.25), '#2a3038'),
@@ -81,6 +87,7 @@ export function createParkedCars(tracker: ResourceTracker, q: QualityPreset, rnd
     const z = (rnd() < 0.5 ? -1 : 1) * PARKED_CAR_Z;
     const yaw = Math.PI / 2 + (rnd() - 0.5) * 0.05;
     mesh.setMatrixAt(i, matrixOf([x, 0, z], [0, yaw, 0]));
+    colliders.push({ minX: x - 2.15, maxX: x + 2.15, minZ: z - 0.93, maxZ: z + 0.93 });
     mesh.setColorAt(i, new THREE.Color(pick(rnd, CAR_PALETTE)));
   }
   mesh.instanceMatrix.needsUpdate = true;

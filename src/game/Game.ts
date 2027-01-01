@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { OrbitCamera } from '../camera/OrbitCamera';
 import { AmbientAudio } from '../audio/AmbientAudio';
+import { ChaseCamera } from '../camera/ChaseCamera';
+import { OrbitCamera } from '../camera/OrbitCamera';
 import { DynamicResolution } from '../core/DynamicResolution';
 import { FpsCounter } from '../core/FpsCounter';
 import { RenderManager } from '../core/RenderManager';
@@ -16,6 +17,7 @@ import { MainMenu } from '../ui/MainMenu';
 import { PauseMenu } from '../ui/PauseMenu';
 import { SettingsPanel } from '../ui/SettingsPanel';
 import { showToast } from '../ui/Toast';
+import { VehicleController, type VehicleSnapshot, type VehicleSpawn } from '../vehicle/VehicleController';
 
 /**
  * Screens: menu → playing ⇄ paused. Settings can be opened from the menu or
@@ -24,17 +26,22 @@ import { showToast } from '../ui/Toast';
 export type GameState = 'menu' | 'playing' | 'paused' | 'settings';
 
 const WORLD_SEED = 20260101;
+/** Player spawn: right-hand lane, facing down the road (+X). */
+const SPAWN: VehicleSpawn = { x: 0, z: 3.6, heading: Math.PI / 2 };
+
+type CameraRig = OrbitCamera | ChaseCamera;
 
 /**
- * Top-level orchestrator. Owns the renderer, the scene, the camera, input, UI
- * and the frame loop. Future parts add systems here (or as siblings) rather
- * than rewriting the loop.
+ * Top-level orchestrator. Owns the renderer, the scene, the cameras, input, UI,
+ * the vehicle controller and the frame loop. Systems are updated from `frame()`
+ * in a fixed order: input → physics → vehicle visuals → camera → world → render.
  */
 export class Game {
   private readonly store: SettingsStore;
   private readonly render: RenderManager;
   private readonly scene = new THREE.Scene();
-  private readonly camera: OrbitCamera;
+  private readonly orbit: OrbitCamera;
+  private readonly chase: ChaseCamera;
   private readonly input: InputManager;
   private readonly touch: TouchControls;
   private readonly fps = new FpsCounter();
@@ -48,6 +55,7 @@ export class Game {
   private readonly uiRoot: HTMLElement;
 
   private world: TestWorld | null = null;
+  private controller: VehicleController | null = null;
   private builtQuality: QualityPreset | null = null;
   private quality: QualityPreset;
   private state: GameState = 'menu';
@@ -64,13 +72,15 @@ export class Game {
     this.store = new SettingsStore();
     this.quality = QUALITY_PRESETS[this.store.get().quality];
     this.render = new RenderManager(canvas, !isMobileDevice());
-    this.camera = new OrbitCamera(window.innerWidth / window.innerHeight, cameraFarFor(this.quality));
+    const aspect = window.innerWidth / window.innerHeight;
+    this.orbit = new OrbitCamera(aspect, cameraFarFor(this.quality));
+    this.chase = new ChaseCamera(aspect, cameraFarFor(this.quality));
 
     this.input = new InputManager(canvas, {
       onPause: () => this.onEscape(),
       onFullscreen: () => void this.toggleFullscreen(),
-      onOrbit: (dx, dy) => this.camera.drag(dx, dy),
-      onZoom: (dy) => this.camera.zoom(dy),
+      onOrbit: (dx, dy) => this.activeCamera().drag(dx, dy),
+      onZoom: (dy) => this.activeCamera().zoom(dy),
     });
 
     this.dynamicRes = new DynamicResolution((s) => this.render.setDynamicScale(s));
@@ -121,6 +131,7 @@ export class Game {
   private play(): void {
     this.audio.unlock();
     this.state = 'playing';
+    this.chase.snap();
     this.syncScreens();
   }
 
@@ -189,6 +200,10 @@ export class Game {
     this.audio.setActive(s === 'playing');
   }
 
+  private activeCamera(): CameraRig {
+    return this.state === 'menu' || this.state === 'settings' ? this.orbit : this.chase;
+  }
+
   // ------------------------------------------------------------- settings ---
 
   private applySettings(s: GameSettings): void {
@@ -199,7 +214,8 @@ export class Game {
     this.render.applyQuality(q, s.resolutionScale);
     this.dynamicRes.setEnabled(s.adaptiveResolution);
     this.render.setDynamicScale(this.dynamicRes.value);
-    this.camera.setFar(cameraFarFor(q));
+    this.orbit.setFar(cameraFarFor(q));
+    this.chase.setFar(cameraFarFor(q));
     this.hud.setFpsVisible(s.showFps);
     this.audio.setVolume(s.volume);
 
@@ -208,6 +224,8 @@ export class Game {
 
   private buildWorld(): void {
     const t0 = performance.now();
+    // Keep the car where it is when the world is rebuilt for a quality change.
+    const snapshot: VehicleSnapshot | null = this.controller ? this.controller.snapshot() : null;
     if (this.world) this.world.dispose();
     this.world = new TestWorld({
       scene: this.scene,
@@ -215,6 +233,8 @@ export class Game {
       quality: this.quality,
       seed: WORLD_SEED,
     });
+    this.controller = new VehicleController(this.world.colliders, SPAWN);
+    if (snapshot) this.controller.restore(snapshot);
     this.builtQuality = this.quality;
     console.info(
       `[KX] world built in ${Math.round(performance.now() - t0)} ms · quality ${this.quality.label} · ${this.world.resourceCount} GPU resources`,
@@ -242,7 +262,9 @@ export class Game {
   private bindGlobalEvents(): void {
     window.addEventListener('resize', () => {
       this.render.resize();
-      this.camera.setAspect(window.innerWidth / window.innerHeight);
+      const aspect = window.innerWidth / window.innerHeight;
+      this.orbit.setAspect(aspect);
+      this.chase.setAspect(aspect);
     });
 
     document.addEventListener('visibilitychange', () => {
@@ -286,19 +308,59 @@ export class Game {
     if (this.state === 'paused' && this.frameIndex % 2 === 0) return;
 
     this.input.poll();
-    const mode = this.state === 'menu' || this.state === 'settings' ? 'menu' : 'follow';
-    if (this.world) this.camera.target.copy(this.world.vehicle.root.position);
-    this.camera.update(dt, mode);
-    this.world?.update(this.camera.camera.position);
+    const input = this.input.state;
+    const controller = this.controller;
+    const world = this.world;
+    const driving = this.state === 'playing' || this.state === 'paused';
 
-    if (this.state === 'playing') this.hud.setInputs(this.input.state);
+    if (controller && this.state === 'playing') {
+      if (input.reset) controller.reset();
+      controller.update(dt, input);
+    }
 
-    this.render.render(this.scene, this.camera.camera);
+    if (controller && world) {
+      world.vehicle.sync(controller.pose, dt, controller.isBraking);
+      if (driving) {
+        this.chase.update(dt, controller.pose);
+      } else {
+        this.orbit.target.set(controller.pose.x, 0.8, controller.pose.z);
+        this.orbit.update(dt, 'menu');
+      }
+      world.update(this.activeCamera().camera.position);
+    }
+
+    if (this.state === 'playing') {
+      this.hud.setInputs(input);
+      if (controller) {
+        const kmh = controller.physics.planarSpeed * 3.6;
+        this.hud.setDriving(kmh, controller.gear(input));
+      }
+    }
+
+    this.render.render(this.scene, this.activeCamera().camera);
 
     const snap = this.fps.tick(now, this.render.renderer);
     if (snap) {
       this.hud.setPerf(snap, this.quality.label, Math.round(this.render.renderScale * 100));
       this.dynamicRes.update(snap.windowSec, snap.frameMs);
+      this.publishTelemetry();
     }
   };
+
+  /** Low-rate vehicle state on the canvas (for tests and debugging). Not shown to players. */
+  private publishTelemetry(): void {
+    const c = this.controller;
+    if (!c || !this.world) return;
+    const p = c.physics;
+    this.canvas.dataset.car = JSON.stringify({
+      x: +p.x.toFixed(2),
+      z: +p.z.toFixed(2),
+      heading: +p.heading.toFixed(3),
+      speed: +p.speed.toFixed(2),
+      lateral: +p.lateral.toFixed(2),
+      steer: +p.steer.toFixed(3),
+      spin: +this.world.vehicle.wheelSpin.toFixed(2),
+      state: this.state,
+    });
+  }
 }
