@@ -149,9 +149,12 @@ Proprietary — all rights reserved (update when a licence is chosen).
 
 - **Vehicle** (`src/vehicle/`): a procedural car (extruded body, glass cabin, emissive head/tail lights,
   four wheels with tyres, rims and spokes) built from about 8 draw calls. Replaces the Part 01 placeholder.
-- **Physics** (`VehiclePhysics.ts`): an arcade model, with no third-party engine. It covers engine force,
-  braking, reverse, drag and rolling resistance, speed-dependent steering, smooth yaw, and a sideways
-  velocity term that gives controlled slides under the handbrake. All values are in one `TUNING` object.
+- **Physics** (`VehiclePhysics.ts`): an arcade model, with no third-party engine. Top speed is 350 km/h.
+  Pedals ramp in on press and cut at once on release. Steering is hold-based: the wheel angle ramps up the
+  longer A/D is held and returns to centre on release. The steering lock shrinks with speed (about 26° at
+  standstill, about 2° at high speed). Yaw is capped by a tyre-grip limit on lateral acceleration, so the car
+  cannot rotate faster than it can grip at speed. The handbrake is separate from the service brake and lets
+  the rear slide. All values are in one `TUNING` object.
 - **Controller** (`VehicleController.ts`): fixed 120 Hz physics step with an accumulator and interpolated
   rendering, so motion stays smooth at any frame rate. Caps the steps per frame to avoid a spiral on slow devices.
 - **Collisions** (`WorldColliders.ts`): the car is two circles (front and rear) tested against solid boxes
