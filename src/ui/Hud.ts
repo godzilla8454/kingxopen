@@ -1,15 +1,21 @@
 import type { PerfSnapshot } from '../core/FpsCounter';
 import type { InputState } from '../input/InputManager';
+import type { Gear } from '../vehicle/VehiclePhysics';
 import { el, setShown } from './dom';
 
 export interface HudCallbacks {
   onPause(): void;
+  onCamera(): void;
 }
 
 type PerfKey = 'fps' | 'low' | 'frame' | 'draws' | 'tris' | 'geo' | 'tex' | 'quality';
 
-/** In-game overlay: FPS/perf panel, input meters, pause button and control hints. */
+/**
+ * In-game overlay: driving speedometer and gear, perf panel, input meters,
+ * pause button and control help. Text nodes are only written when values change.
+ */
 export class Hud {
+  private cityLabel: HTMLElement | null = null;
   readonly root: HTMLElement;
   private readonly fpsPanel: HTMLElement;
   private readonly perf = {} as Record<PerfKey, HTMLElement>;
@@ -18,7 +24,12 @@ export class Hud {
   private readonly fillGas: HTMLElement;
   private readonly fillBrake: HTMLElement;
   private readonly chipSpace: HTMLElement;
+  private readonly speedValue: HTMLElement;
+  private readonly camButton: HTMLButtonElement;
+  private readonly gearSpans: Record<Gear, HTMLElement>;
   private lastInputKey = '';
+  private lastSpeed = -1;
+  private lastGear: Gear | '' = '';
 
   constructor(cb: HudCallbacks) {
     const row = (key: PerfKey, label: string): HTMLElement => {
@@ -51,16 +62,48 @@ export class Hud {
     this.fillBrake = el('i', { class: 'fill brake' });
     this.chipSpace = el('span', { class: 'chip', text: 'SPACE' });
 
+    this.camButton = el(
+      'button',
+      {
+        class: 'hud-cam',
+        type: 'button',
+        tabindex: -1, // keep out of the tab order so Space stays the handbrake
+        'aria-label': 'Switch camera',
+        text: '3RD',
+      },
+    );
+    // pointerdown (not click) for an instant response on touch. preventDefault stops focus and ghost clicks.
+    this.camButton.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      cb.onCamera();
+    });
+
+    this.speedValue = el('span', { class: 'speed-value', text: '0' });
+    this.gearSpans = {
+      R: el('span', { class: 'gear', text: 'R' }),
+      N: el('span', { class: 'gear', text: 'N' }),
+      D: el('span', { class: 'gear', text: 'D' }),
+    };
+    const speedo = el(
+      'div',
+      { class: 'speedo', 'aria-label': 'Speed and gear' },
+      this.speedValue,
+      el('span', { class: 'speed-unit', text: 'KM/H' }),
+      el('div', { class: 'gears' }, this.gearSpans.R, this.gearSpans.N, this.gearSpans.D),
+    );
+
     this.root = el(
       'div',
       { class: 'hud hidden', 'aria-label': 'Heads-up display' },
       this.fpsPanel,
-      el('div', { class: 'hud-title' }, 'KING X STREET', el('span', { text: 'TEST TRACK' })),
+      el('div', { class: 'hud-title' }, 'KING X STREET', (this.cityLabel = el('span', { text: 'KING CITY' }))),
+      speedo,
       el(
         'button',
         { class: 'hud-pause', type: 'button', 'aria-label': 'Pause', onclick: cb.onPause },
         '❚❚',
       ),
+      this.camButton,
       el(
         'div',
         { class: 'hud-meters' },
@@ -68,14 +111,27 @@ export class Hud {
         meter('GAS', this.fillGas),
         meter('BRAKE', this.fillBrake),
         el('div', { class: 'meter' }, el('span', { class: 'meter-label', text: 'HAND' }), this.chipSpace),
-        el('p', { class: 'note', text: 'Input preview — vehicle physics arrive in Part 02' }),
       ),
-      el('div', { class: 'hud-hint', text: 'WASD / Arrows · SPACE · ESC pause · Drag orbit · Wheel zoom · F fullscreen' }),
+      el('div', {
+        class: 'hud-hint',
+        text: 'W/↑ gas · S/↓ brake & reverse · A/D steer · SPACE handbrake · C camera · R reset · ESC pause · F fullscreen',
+      }),
     );
-    // The right fill of the bidirectional bar is attached next to the left one.
-    const bidir = this.root.querySelector('.bar.bidir');
-    bidir?.appendChild(this.fillRight);
-    this.fillRight.classList.add('fill');
+    // The right half of the bidirectional steer bar is attached next to the left one.
+    this.root.querySelector('.bar.bidir')?.appendChild(this.fillRight);
+  }
+
+  /** Shows the active camera on the HUD button (3RD / 1ST). */
+  /** Shows the active city's name under the title. */
+  setCityName(name: string): void {
+    if (this.cityLabel) this.cityLabel.textContent = name;
+  }
+
+  setCamera(mode: 'third' | 'first'): void {
+    const label = mode === 'third' ? '3RD' : '1ST';
+    if (this.camButton.textContent === label) return;
+    this.camButton.textContent = label;
+    this.camButton.setAttribute('aria-label', `Camera: ${mode === 'third' ? 'third-person' : 'first-person'}. Switch camera`);
   }
 
   setFpsVisible(visible: boolean): void {
@@ -91,6 +147,20 @@ export class Hud {
     this.perf.geo.textContent = String(s.geometries);
     this.perf.tex.textContent = String(s.textures);
     this.perf.quality.textContent = `${qualityLabel} · ${scalePct}%`;
+  }
+
+  /** Speed in km/h from the vehicle's real ground velocity, plus the current gear. */
+  setDriving(kmh: number, gear: Gear): void {
+    const rounded = Math.round(kmh);
+    if (rounded !== this.lastSpeed) {
+      this.lastSpeed = rounded;
+      this.speedValue.textContent = String(rounded);
+    }
+    if (gear !== this.lastGear) {
+      if (this.lastGear) this.gearSpans[this.lastGear].classList.remove('on');
+      this.gearSpans[gear].classList.add('on');
+      this.lastGear = gear;
+    }
   }
 
   setInputs(s: InputState): void {

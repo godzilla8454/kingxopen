@@ -43,8 +43,12 @@ export function part(
  * are disposed because their data now lives in the merged result.
  */
 export function mergeParts(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
-  const merged = mergeGeometries(parts, false);
+  // mergeGeometries needs every input to be indexed or none of them; normalise to non-indexed if mixed.
+  const mixed = parts.some((p) => p.index !== null) && parts.some((p) => p.index === null);
+  const prepared = mixed ? parts.map((p) => (p.index ? p.toNonIndexed() : p)) : parts;
+  const merged = mergeGeometries(prepared, false);
   for (const p of parts) p.dispose();
+  if (mixed) for (const p of prepared) if (!parts.includes(p)) p.dispose();
   if (!merged) throw new Error('mergeParts: geometries have incompatible attributes');
   merged.computeBoundingSphere();
   merged.computeBoundingBox();
