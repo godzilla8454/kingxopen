@@ -2,6 +2,7 @@ import type * as THREE from 'three';
 import type { Vehicle } from '../../vehicle/Vehicle';
 import type { VehicleSpawn } from '../../vehicle/VehicleController';
 import type { GroundBox, WorldColliders } from '../../vehicle/WorldColliders';
+import type { HighwayExit } from './CityPlan';
 
 /** Axis-aligned rectangle on the ground plane (metres). x runs east, z runs south. */
 export interface Rect {
@@ -42,6 +43,8 @@ export interface CityWorld {
   readonly occluders: readonly GroundBox[];
   readonly spawn: VehicleSpawn;
   readonly areas: readonly CityArea[];
+  /** Roads that leave the city: future highway connections start here. */
+  readonly exits: readonly HighwayExit[];
   /** Area containing (x, z), or null outside the city. */
   areaAt(x: number, z: number): CityArea | null;
   /** True when (x, z) lies on a drivable road surface (roads, plazas, lots). */

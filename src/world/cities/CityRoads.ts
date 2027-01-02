@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import type { ResourceTracker } from '../../../core/ResourceTracker';
-import type { GroundCircle } from '../../../vehicle/WorldColliders';
+import type { ResourceTracker } from '../../core/ResourceTracker';
+import type { GroundCircle } from '../../vehicle/WorldColliders';
 import { rectOverlap } from './CityBlocks';
 import { colored, cylinder, groundQuad, labelTexture, worldBox } from './CityGeometry';
 import type { PartBin } from './PartBin';
-import { ROAD_Y, stripRect, type CityPlan, type RoadStrip } from './CityLayout';
+import { ROAD_Y, stripRect, type CityPlan, type RoadStrip } from './CityPlan';
 
 const PAINT_Y = 0.03;
 const WHITE = '#f4f4f0';

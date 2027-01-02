@@ -8,7 +8,7 @@ import { RenderManager } from '../core/RenderManager';
 import { InputManager } from '../input/InputManager';
 import { TouchControls } from '../input/TouchControls';
 import { InstallPrompt } from '../pwa/install';
-import { KingCity } from '../world/cities/KingCity/KingCity';
+import { cityIdFromUrl, createCity, type CityId } from '../world/cities/registry';
 import type { CityWorld } from '../world/cities/CityTypes';
 import { detectDevice, isMobileDevice } from '../settings/device';
 import { cameraFarFor, QUALITY_PRESETS, type QualityPreset } from '../settings/QualityPresets';
@@ -52,6 +52,8 @@ export class Game {
   private readonly uiRoot: HTMLElement;
 
   private world: CityWorld | null = null;
+  /** City chosen by the `?city=` parameter (developer access). KING CITY by default. */
+  private readonly cityId: CityId = cityIdFromUrl(location.search);
   private controller: VehicleController | null = null;
   private builtQuality: QualityPreset | null = null;
   private quality: QualityPreset;
@@ -245,12 +247,13 @@ export class Game {
     // Keep the car where it is when the world is rebuilt for a quality change.
     const snapshot: VehicleSnapshot | null = this.controller ? this.controller.snapshot() : null;
     if (this.world) this.world.dispose();
-    this.world = new KingCity({
+    this.world = createCity(this.cityId, {
       scene: this.scene,
       renderer: this.render.renderer,
       quality: this.quality,
       seed: WORLD_SEED,
     });
+    this.hud.setCityName(this.world.name);
     this.controller = new VehicleController(this.world.colliders, this.world.spawn);
     if (snapshot) this.controller.restore(snapshot);
     this.cameras.setOccluders(this.world.occluders);

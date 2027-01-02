@@ -237,3 +237,18 @@ Location: `src/world/cities/KingCity/`
 - `TestWorld`, `Ground`, `Buildings` and `StreetProps` were removed; the city replaces them as the Play target.
 
 Known limitations: parked cars are not modelled (bays are painted only); there is no navigation system; the city edge is a closed barrier, so highway exits are reserved as data but not yet connected (Part 07).
+
+## Part 05 — ROYAL CITY (second city)
+
+Open ROYAL CITY with the developer parameter `?city=royal` (for example `http://localhost:4173/?city=royal`). KING CITY stays the default; the main menu is unchanged.
+
+- **Shared city systems** now live in `src/world/cities/`: `CityPlan` (plan type, assembly, validation, highway exits), `BuiltCity` (the city world, chunks, collisions, disposal), roads, blocks, buildings, landmarks, environment, collisions and `PartBin`. Each city supplies only a `CityDefinition`: its plan, palette, building style and landmark styles.
+- **KING CITY** data: `KingCity/CityLayout.ts`, `KingCity/KingCity.ts`.
+- **ROYAL CITY** data: `RoyalCity/RoyalCityLayout.ts` (grid, sites, districts, spawn), `RoyalCity/RoyalCityBuildings.ts` (district rules and palettes), `RoyalCity/RoyalCityLandmarks.ts` (Royal Tower, Grand Shopping Mall, Royal City Stadium, The Royal Hotel, Royal Entertainment), `RoyalCity/RoyalCity.ts`.
+- **Placement:** ROYAL CITY is centred at x = 1400, about 300 m east of KING CITY's edge (x = 600). Both cities stay separate and do not overlap.
+- **Road exits:** every ROYAL CITY road crosses the boundary, so each one is an exit (28 points). `CityPlan.exits` lists them for the future highway link (Part 07). The boundary is closed with a barrier; no bridge is built.
+- **Districts:** Royal Downtown (glass towers), Grand Shopping Quarter, Stadium Quarter, Cultural Quarter, Hotel Row, Port Works (industrial), Garden District and Westgate (residential), Opal Gardens, Outskirts.
+- **Registry:** `src/world/cities/registry.ts` (`cityIdFromUrl`, `createCity`).
+- **HUD:** the header under "KING X STREET" shows the active city name.
+
+Limitations: curved roads are not built (the road model uses axis-aligned rectangles); assets are procedural, not GLB; no city-select menu entry; Royal City's park and petrol station reuse KING's builders; both cities use the shared fog and sky. Browser tests were run in headless software rendering at about 1–2 fps, so timing-based drive checks are approximate.

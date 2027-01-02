@@ -1,4 +1,4 @@
-import type { Rect } from '../CityTypes';
+import type { Rect } from './CityTypes';
 
 export function rectOverlap(a: Rect, b: Rect, eps = 1e-6): boolean {
   return a.x0 < b.x1 - eps && a.x1 > b.x0 + eps && a.z0 < b.z1 - eps && a.z1 > b.z0 + eps;

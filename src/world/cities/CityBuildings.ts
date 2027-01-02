@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { pick, range, type Random } from '../../../core/random';
-import type { GroundBox } from '../../../vehicle/WorldColliders';
-import type { DistrictId, Rect } from '../CityTypes';
+import { pick, range, type Random } from '../../core/random';
+import type { GroundBox } from '../../vehicle/WorldColliders';
+import type { DistrictId, Rect } from './CityTypes';
 import { colored, gableRoof, rectBox, worldBox } from './CityGeometry';
 import { pointInRect } from './CityBlocks';
-import { districtAt, parcelRects, SIDEWALK_W, type CityPlan } from './CityLayout';
+import { parcelRects, SIDEWALK_W, type CityPlan } from './CityPlan';
 import type { PartBin } from './PartBin';
 
 export type BuildingType =
@@ -33,7 +33,13 @@ export interface Building {
 }
 
 /** Palettes per district. Each district has its own look. */
-export const PALETTE: Record<DistrictId, { walls: string[]; glass: string[]; roof: string[] }> = {
+export interface Palette {
+  walls: string[];
+  glass: string[];
+  roof: string[];
+}
+
+export const PALETTE: Record<DistrictId, Palette> = {
   downtown: { walls: ['#8a9aab', '#7f8fa0', '#6e7f91', '#9aa7b4'], glass: ['#5f7d91', '#4c6a7e', '#6a8ea3'], roof: ['#4b4f57', '#3d4248'] },
   commercial: { walls: ['#e8e2d4', '#d8cdb6', '#efe9dc', '#cfc5b0'], glass: ['#4e6b7a', '#5a7583'], roof: ['#6d6a64', '#5b5953'] },
   residential: { walls: ['#e6d8bd', '#c9a27a', '#b5654a', '#d9c8a8', '#a86b4f'], glass: ['#4e6b7a'], roof: ['#5a4a44', '#4b4f57', '#6b3f35'] },
@@ -48,7 +54,7 @@ const STOREFRONT = '#2c3a45';
 const PARAPET = '#5c5f65';
 const AC = '#9ea4aa';
 
-interface DistrictRule {
+export interface DistrictRule {
   lot: [number, number];
   maxDepth: number;
   types: [BuildingType, number][];
@@ -94,6 +100,14 @@ const RULES: Record<DistrictId, DistrictRule> = {
     heights: { farmhouse: [6, 6.5], shed: [5, 6] },
   },
 };
+
+/** Per-city look: which building types and heights each district gets, and its palette. */
+export interface BuildingStyle {
+  rules: Record<DistrictId, DistrictRule>;
+  palette: Record<DistrictId, Palette>;
+}
+
+export const KING_BUILDING_STYLE: BuildingStyle = { rules: RULES, palette: PALETTE };
 
 function weightedPick(rnd: Random, table: [BuildingType, number][]): BuildingType {
   const total = table.reduce((a, [, w]) => a + w, 0);
@@ -169,13 +183,13 @@ function faceSlab(
 
 /** Builds one building and registers its geometry and its camera occluder. */
 function buildBuilding(
+  pal: Palette,
   b: Building,
   bin: PartBin,
   rnd: Random,
   detail: boolean,
   occluders: GroundBox[],
 ): void {
-  const pal = PALETTE[b.district];
   const wall = pick(rnd, pal.walls);
   const roof = pick(rnd, pal.roof);
   const accent = pick(rnd, ACCENTS);
@@ -325,6 +339,7 @@ export function buildParcels(
   rnd: Random,
   detail: boolean,
   occluders: GroundBox[],
+  style: BuildingStyle = KING_BUILDING_STYLE,
 ): Building[] {
   const buildings: Building[] = [];
   const roadRects = plan.roads;
@@ -338,8 +353,8 @@ export function buildParcels(
         z1: part.z1 - SIDEWALK_W,
       };
       if (inner.x1 - inner.x0 < 8 || inner.z1 - inner.z0 < 8) continue;
-      const district = districtAt((block.x0 + block.x1) / 2, (block.z0 + block.z1) / 2);
-      const rule = RULES[district];
+      const district = plan.districtOf((block.x0 + block.x1) / 2, (block.z0 + block.z1) / 2);
+      const rule = style.rules[district];
       const alongX = inner.x1 - inner.x0 >= inner.z1 - inner.z0;
       const long = alongX ? [inner.x0, inner.x1] : [inner.z0, inner.z1];
       const short = alongX ? [inner.z0, inner.z1] : [inner.x0, inner.x1];
@@ -363,7 +378,7 @@ export function buildParcels(
           const h = range(rnd, hMin, hMax);
           const front = frontSide(lot, roadRects, rnd);
           const building: Building = { type, district, rect: lot, h, front };
-          buildBuilding(building, bin, rnd, detail, occluders);
+          buildBuilding(style.palette[district], building, bin, rnd, detail, occluders);
           buildings.push(building);
         }
       }

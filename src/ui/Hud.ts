@@ -15,6 +15,7 @@ type PerfKey = 'fps' | 'low' | 'frame' | 'draws' | 'tris' | 'geo' | 'tex' | 'qua
  * pause button and control help. Text nodes are only written when values change.
  */
 export class Hud {
+  private cityLabel: HTMLElement | null = null;
   readonly root: HTMLElement;
   private readonly fpsPanel: HTMLElement;
   private readonly perf = {} as Record<PerfKey, HTMLElement>;
@@ -95,7 +96,7 @@ export class Hud {
       'div',
       { class: 'hud hidden', 'aria-label': 'Heads-up display' },
       this.fpsPanel,
-      el('div', { class: 'hud-title' }, 'KING X STREET', el('span', { text: 'KING CITY' })),
+      el('div', { class: 'hud-title' }, 'KING X STREET', (this.cityLabel = el('span', { text: 'KING CITY' }))),
       speedo,
       el(
         'button',
@@ -121,6 +122,11 @@ export class Hud {
   }
 
   /** Shows the active camera on the HUD button (3RD / 1ST). */
+  /** Shows the active city's name under the title. */
+  setCityName(name: string): void {
+    if (this.cityLabel) this.cityLabel.textContent = name;
+  }
+
   setCamera(mode: 'third' | 'first'): void {
     const label = mode === 'third' ? '3RD' : '1ST';
     if (this.camButton.textContent === label) return;

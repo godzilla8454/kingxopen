@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import type { ResourceTracker } from '../../../core/ResourceTracker';
-import { paintGeometry } from '../../../scene/geometryUtils';
-import type { Rect } from '../CityTypes';
+import type { ResourceTracker } from '../../core/ResourceTracker';
+import { paintGeometry } from '../../scene/geometryUtils';
+import type { Rect } from './CityTypes';
 
 /** One facade texture tile is 8 m wide, matching scene/textures.ts. */
 const FACADE_TILE_M = 8;

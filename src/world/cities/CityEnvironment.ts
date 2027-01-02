@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import type { ResourceTracker } from '../../../core/ResourceTracker';
-import { range, type Random } from '../../../core/random';
-import type { QualityPreset } from '../../../settings/QualityPresets';
-import type { Rect } from '../CityTypes';
+import type { ResourceTracker } from '../../core/ResourceTracker';
+import { range, type Random } from '../../core/random';
+import type { QualityPreset } from '../../settings/QualityPresets';
+import type { Rect } from './CityTypes';
 import { pointInRect } from './CityBlocks';
 import type { Building } from './CityBuildings';
 import { colored, cylinder, worldBox } from './CityGeometry';
-import { districtAt, parcelRects, roundaboutRect, SITES, type CityPlan } from './CityLayout';
+import { parcelRects, roundaboutRect, type CityPlan, type Site } from './CityPlan';
 import type { PartBin } from './PartBin';
 
 /** Distance from a block edge to the street furniture (inside the sidewalk band). */
@@ -29,8 +29,8 @@ function onRoad(plan: CityPlan, x: number, z: number): boolean {
 }
 
 /** True when the point is inside a landmark footprint (plus a margin). */
-function inSite(x: number, z: number, margin: number): boolean {
-  return SITES.some((s) => pointInRect(grow(s.rect, margin), x, z));
+function inSite(sites: readonly Site[], x: number, z: number, margin: number): boolean {
+  return sites.some((s) => pointInRect(grow(s.rect, margin), x, z));
 }
 
 function grow(r: Rect, m: number): Rect {
@@ -104,6 +104,7 @@ export function buildEnvironment(
   buildings: readonly Building[],
 ): EnvironmentDetail {
   const detail: EnvironmentDetail = { trees: [], lampCount: 0, signalCount: 0 };
+  const sites = plan.sites;
   const parcels = parcelRects(plan);
   const treeSpots: { x: number; z: number }[] = [];
   const roundabouts = plan.roundabouts.map((r) => grow(roundaboutRect(r), 25));
@@ -112,7 +113,7 @@ export function buildEnvironment(
   for (const block of plan.blocks) {
     const mx = (block.x0 + block.x1) / 2;
     const mz = (block.z0 + block.z1) / 2;
-    const district = districtAt(mx, mz);
+    const district = plan.districtOf(mx, mz);
     const edges = edgesOf(block, plan);
     const cornerMargin = 8;
 
@@ -125,7 +126,7 @@ export function buildEnvironment(
       for (let t = e.a + cornerMargin; t <= e.b - cornerMargin; t += q.lampSpacing) {
         const tj = t + range(rnd, -1.2, 1.2);
         const p = edgePoint(e, tj, BAND);
-        if (inSite(p.x, p.z, 1) || inRoundabout(p.x, p.z)) continue;
+        if (inSite(sites, p.x, p.z, 1) || inRoundabout(p.x, p.z)) continue;
         addLamp(bin, p.x, p.z, e, avenue);
         detail.lampCount++;
       }
@@ -135,7 +136,7 @@ export function buildEnvironment(
         for (let t = e.a + 14; t < e.b - 14; t += 40) {
           if (rnd() > 0.45) continue;
           const p = edgePoint(e, t, 1.4);
-          if (inSite(p.x, p.z, 1) || inBuilding(buildings, p.x, p.z, 1)) continue;
+          if (inSite(sites, p.x, p.z, 1) || inBuilding(buildings, p.x, p.z, 1)) continue;
           addBench(bin, p.x, p.z, e);
         }
       }
@@ -145,7 +146,7 @@ export function buildEnvironment(
         if (rnd() < 0.35) {
           const t = e.a + len * range(rnd, 0.3, 0.7);
           const p = edgePoint(e, t, 1.6);
-          if (!inSite(p.x, p.z, 2) && !inBuilding(buildings, p.x, p.z, 1)) addBusShelter(bin, p.x, p.z, e);
+          if (!inSite(sites, p.x, p.z, 2) && !inBuilding(buildings, p.x, p.z, 1)) addBusShelter(bin, p.x, p.z, e);
         }
       }
 
@@ -156,11 +157,11 @@ export function buildEnvironment(
         const to = e.b - 4;
         for (let t = from; t <= to; t += 4) {
           const p = edgePoint(e, t, inset);
-          if (inSite(p.x, p.z, 1)) continue;
+          if (inSite(sites, p.x, p.z, 1)) continue;
           addFencePost(bin, p.x, p.z);
         }
         const mid = edgePoint(e, (from + to) / 2, inset);
-        if (!inSite(mid.x, mid.z, 1)) addFenceRail(bin, e, from, to, inset);
+        if (!inSite(sites, mid.x, mid.z, 1)) addFenceRail(bin, e, from, to, inset);
       }
 
       // Trees on the road-facing sidewalk: about one every 9 m, with a random skip.
@@ -168,7 +169,7 @@ export function buildEnvironment(
         for (let t = e.a + 6; t < e.b - 6; t += 9) {
           if (rnd() < 0.55) continue;
           const p = edgePoint(e, t + range(rnd, -1.5, 1.5), 1.8);
-          if (inSite(p.x, p.z, 1) || inBuilding(buildings, p.x, p.z, 1)) continue;
+          if (inSite(sites, p.x, p.z, 1) || inBuilding(buildings, p.x, p.z, 1)) continue;
           treeSpots.push(p);
         }
       }
@@ -186,7 +187,7 @@ export function buildEnvironment(
       if (rnd() < wantSignal) {
         const x = nx ? block.x0 + 1.1 : block.x1 - 1.1;
         const z = nz ? block.z0 + 1.1 : block.z1 - 1.1;
-        if (!inSite(x, z, 1) && !inRoundabout(x, z)) {
+        if (!inSite(sites, x, z, 1) && !inRoundabout(x, z)) {
           addSignal(bin, x, z);
           detail.signalCount++;
         }
@@ -195,7 +196,7 @@ export function buildEnvironment(
   }
 
   // Green areas: park lawns get trees scattered inside the lawn (away from the pond).
-  for (const site of SITES) {
+  for (const site of plan.sites) {
     if (site.kind !== 'park') continue;
     const r = site.rect;
     const cx = (r.x0 + r.x1) / 2;
@@ -211,13 +212,13 @@ export function buildEnvironment(
 
   // Outskirts: scattered trees away from buildings and roads.
   for (const { block, parts } of parcels) {
-    if (districtAt((block.x0 + block.x1) / 2, (block.z0 + block.z1) / 2) !== 'outskirts') continue;
+    if (plan.districtOf((block.x0 + block.x1) / 2, (block.z0 + block.z1) / 2) !== 'outskirts') continue;
     for (const part of parts) {
       const count = Math.floor(((part.x1 - part.x0) * (part.z1 - part.z0)) / 900);
       for (let i = 0; i < count; i++) {
         const x = range(rnd, part.x0 + 2, part.x1 - 2);
         const z = range(rnd, part.z0 + 2, part.z1 - 2);
-        if (inSite(x, z, 2) || inBuilding(buildings, x, z, 3) || onRoad(plan, x, z)) continue;
+        if (inSite(sites, x, z, 2) || inBuilding(buildings, x, z, 3) || onRoad(plan, x, z)) continue;
         treeSpots.push({ x, z });
       }
     }

@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import type { ResourceTracker } from '../../../core/ResourceTracker';
-import type { GroundBox } from '../../../vehicle/WorldColliders';
-import type { Rect } from '../CityTypes';
+import type { ResourceTracker } from '../../core/ResourceTracker';
+import type { GroundBox } from '../../vehicle/WorldColliders';
+import type { Rect } from './CityTypes';
 import { colored, cylinder, labelTexture, rectBox, worldBox } from './CityGeometry';
 import type { PartBin } from './PartBin';
-import { BLOCK_TOP, SITES, type Site } from './CityLayout';
+import { BLOCK_TOP, type Site, type SiteKind } from './CityPlan';
 
 export interface LandmarkDetail {
   labels: THREE.Mesh[];
@@ -12,7 +12,7 @@ export interface LandmarkDetail {
 }
 
 /** Flat sign facing a direction (0 = +z, π = −z). */
-function signMesh(
+export function signMesh(
   tracker: ResourceTracker,
   aniso: number,
   text: string,
@@ -37,7 +37,7 @@ function signMesh(
 }
 
 /** Ellipse-scaled open cylinder (stadium shells and tiers). */
-function ellipseCylinder(
+export function ellipseCylinder(
   cx: number,
   cz: number,
   rx: number,
@@ -55,14 +55,14 @@ function ellipseCylinder(
 }
 
 /** Flat ring (annulus) with an elliptical outline, leaving the pitch open. */
-function ellipseRing(cx: number, cz: number, rx: number, rz: number, innerFactor: number, y: number, color: string): THREE.BufferGeometry {
+export function ellipseRing(cx: number, cz: number, rx: number, rz: number, innerFactor: number, y: number, color: string): THREE.BufferGeometry {
   const geo = new THREE.RingGeometry(innerFactor, 1, 48).rotateX(-Math.PI / 2);
   geo.scale(rx, 1, rz);
   geo.translate(cx, y, cz);
   return colored(geo, color);
 }
 
-function ellipseDisc(cx: number, cz: number, rx: number, rz: number, y: number, color: string): THREE.BufferGeometry {
+export function ellipseDisc(cx: number, cz: number, rx: number, rz: number, y: number, color: string): THREE.BufferGeometry {
   const geo = new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2);
   geo.scale(rx, 1, rz);
   geo.translate(cx, y, cz);
@@ -70,7 +70,7 @@ function ellipseDisc(cx: number, cz: number, rx: number, rz: number, y: number, 
 }
 
 /** Simple post-and-rail fence around a rectangle, with a gap on the road side. */
-function fence(bin: PartBin, r: Rect, color: string, gapSide?: 'n' | 's' | 'e' | 'w'): void {
+export function fence(bin: PartBin, r: Rect, color: string, gapSide?: 'n' | 's' | 'e' | 'w'): void {
   const step = 4;
   const post = (x: number, z: number): void => bin.add('plain', x, z, worldBox(x - 0.06, x + 0.06, 0, 1.3, z - 0.06, z + 0.06, color));
   const rail = (x0: number, x1: number, z0: number, z1: number, y: number): void =>
@@ -102,7 +102,7 @@ function fence(bin: PartBin, r: Rect, color: string, gapSide?: 'n' | 's' | 'e' |
   }
 }
 
-function tower(site: Site, bin: PartBin, tracker: ResourceTracker, aniso: number, out: LandmarkDetail): void {
+export function tower(site: Site, bin: PartBin, tracker: ResourceTracker, aniso: number, out: LandmarkDetail): void {
   const r = site.rect;
   const cx = (r.x0 + r.x1) / 2;
   const cz = (r.z0 + r.z1) / 2;
@@ -123,7 +123,7 @@ function tower(site: Site, bin: PartBin, tracker: ResourceTracker, aniso: number
   out.occluders.push({ minX: r.x0, maxX: r.x1, minZ: r.z0, maxZ: r.z1, top: 190 });
 }
 
-function mall(site: Site, bin: PartBin, tracker: ResourceTracker, aniso: number, out: LandmarkDetail): void {
+export function mall(site: Site, bin: PartBin, tracker: ResourceTracker, aniso: number, out: LandmarkDetail): void {
   const r = site.rect;
   const cx = (r.x0 + r.x1) / 2;
   const cz = (r.z0 + r.z1) / 2;
@@ -142,7 +142,7 @@ function mall(site: Site, bin: PartBin, tracker: ResourceTracker, aniso: number,
   out.occluders.push({ minX: r.x0, maxX: r.x1, minZ: r.z0, maxZ: r.z1, top: 19.5 });
 }
 
-function stadium(site: Site, bin: PartBin, tracker: ResourceTracker, aniso: number, out: LandmarkDetail): void {
+export function stadium(site: Site, bin: PartBin, tracker: ResourceTracker, aniso: number, out: LandmarkDetail): void {
   const r = site.rect;
   const cx = (r.x0 + r.x1) / 2;
   const cz = (r.z0 + r.z1) / 2;
@@ -173,7 +173,7 @@ function stadium(site: Site, bin: PartBin, tracker: ResourceTracker, aniso: numb
   out.occluders.push({ minX: r.x0, maxX: r.x1, minZ: r.z0, maxZ: r.z1, top: 26 });
 }
 
-function park(site: Site, bin: PartBin, tracker: ResourceTracker, aniso: number, out: LandmarkDetail): void {
+export function park(site: Site, bin: PartBin, tracker: ResourceTracker, aniso: number, out: LandmarkDetail): void {
   const r = site.rect;
   const cx = (r.x0 + r.x1) / 2;
   const cz = (r.z0 + r.z1) / 2;
@@ -191,7 +191,7 @@ function park(site: Site, bin: PartBin, tracker: ResourceTracker, aniso: number,
   bin.add('plain', cx, r.z0 + 0.6, cylinder(cx, r.z0 + 0.6, 0.06, 0.06, 0, 2.6, 6, '#2f343b'));
 }
 
-function fuel(site: Site, bin: PartBin, tracker: ResourceTracker, aniso: number, out: LandmarkDetail): void {
+export function fuel(site: Site, bin: PartBin, tracker: ResourceTracker, aniso: number, out: LandmarkDetail): void {
   const r = site.rect;
   const cx = (r.x0 + r.x1) / 2;
   const cz = (r.z0 + r.z1) / 2;
@@ -230,32 +230,36 @@ function fuel(site: Site, bin: PartBin, tracker: ResourceTracker, aniso: number,
   out.occluders.push({ minX: kiosk.x0, maxX: kiosk.x1, minZ: kiosk.z0, maxZ: kiosk.z1, top: 3.4 });
 }
 
-/** Builds every landmark site (tower, mall, stadium, park, fuel station). */
-export function buildLandmarks(bin: PartBin, tracker: ResourceTracker, aniso: number): LandmarkDetail {
+/** Builds one landmark footprint. `out` collects its signs and camera occluders. */
+export type SiteBuilder = (
+  site: Site,
+  bin: PartBin,
+  tracker: ResourceTracker,
+  aniso: number,
+  out: LandmarkDetail,
+) => void;
+
+/** KING CITY's landmark styles. Other cities pass their own map to buildLandmarks. */
+export const KING_SITE_BUILDERS: Partial<Record<SiteKind, SiteBuilder>> = {
+  tower,
+  mall,
+  stadium,
+  park,
+  fuel,
+};
+
+/** Builds every landmark site of a city with the given styles. */
+export function buildLandmarks(
+  sites: readonly Site[],
+  bin: PartBin,
+  tracker: ResourceTracker,
+  aniso: number,
+  builders: Partial<Record<SiteKind, SiteBuilder>> = KING_SITE_BUILDERS,
+): LandmarkDetail {
   const out: LandmarkDetail = { labels: [], occluders: [] };
-  for (const site of SITES) {
-    switch (site.kind) {
-      case 'tower':
-        tower(site, bin, tracker, aniso, out);
-        break;
-      case 'mall':
-        mall(site, bin, tracker, aniso, out);
-        break;
-      case 'stadium':
-        stadium(site, bin, tracker, aniso, out);
-        break;
-      case 'park':
-        park(site, bin, tracker, aniso, out);
-        break;
-      case 'fuel':
-        fuel(site, bin, tracker, aniso, out);
-        break;
-    }
+  for (const site of sites) {
+    const build = builders[site.kind];
+    if (build) build(site, bin, tracker, aniso, out);
   }
   return out;
-}
-
-/** Kind of block surface under a site, used by the environment slab builder. */
-export function siteSurface(site: Site): 'grass' | 'concrete' {
-  return site.kind === 'park' ? 'grass' : 'concrete';
 }
