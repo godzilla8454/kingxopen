@@ -20,6 +20,10 @@ import { barrierBoxes, CITY_NAMES, CONNECTIONS, planOf, type CityId, type RoadCo
 import { WorldStreamer, type StreamChunkInput, type StreamStats } from '../streaming/WorldStreamer';
 import { policyFor, type StreamMotion } from '../streaming/streamPolicy';
 import { createSharedAssets } from './SharedAssets';
+import { GLOBAL_CAP, TrafficSystem, type TrafficStats } from '../../traffic/TrafficSystem';
+import { TrafficRenderer } from '../../traffic/TrafficRenderer';
+import { worldRoadGraph } from '../../traffic/worldGraph';
+import type { TrafficDensity } from '../../traffic/trafficModel';
 
 /*
  * The whole driveable world: every city plus every intercity connection, in one scene with
@@ -61,6 +65,12 @@ export class WorldSet implements CityWorld {
   private readonly lighting: SceneLighting;
   private readonly streamer: WorldStreamer;
   private label = CITY_NAMES.king;
+  private readonly traffic: TrafficSystem;
+  private readonly trafficView: TrafficRenderer;
+  /** Chunk bounds for the traffic streaming check (a point is loaded when its chunk is loaded). */
+  private readonly chunkBounds: Array<{ id: string; b: { x0: number; x1: number; z0: number; z1: number } }>;
+  private readonly streamingOff: boolean;
+  private clock = 0;
 
   constructor(spawnCity: CityId, opts: BuiltCityOptions) {
     const { scene, renderer, quality: q } = opts;
@@ -98,12 +108,18 @@ export class WorldSet implements CityWorld {
     const chunks: StreamChunkInput[] = CITY_ORDER.flatMap((id) => this.cities[id].streamChunks());
     const cityRoots = CITY_ORDER.map((id) => ({ id, root: this.cities[id].root, bounds: planOf(id).bounds }));
     this.streamer = new WorldStreamer(policyFor(q, !!opts.streamingOff), chunks, cityRoots);
+    this.streamingOff = !!opts.streamingOff;
+    this.chunkBounds = chunks.map((c) => ({ id: c.id, b: c.bounds }));
 
     for (const c of CONNECTIONS) {
       const g = buildConnectionGroup(c, t, aniso, opts.seed + c.id.length);
       this.connectionGroups.push(g);
       this.root.add(g);
     }
+
+    // AI traffic: the road graph is shared, the cars are instanced meshes, the chunks gate spawning.
+    this.traffic = new TrafficSystem(worldRoadGraph(), { seed: opts.seed, isLoaded: (x, z) => this.isLoadedAt(x, z) });
+    this.trafficView = new TrafficRenderer(t, GLOBAL_CAP.high, this.root, q.shadows);
 
     this.colliders = new WorldColliders(null, null);
     for (const id of CITY_ORDER) {
@@ -140,8 +156,40 @@ export class WorldSet implements CityWorld {
     this.sky.follow(cameraPos);
     this.lighting.follow(carPos);
     for (const id of CITY_ORDER) this.cities[id].update(cameraPos, carPos);
-    if (motion) this.streamer.update(motion);
+    if (motion) {
+      this.streamer.update(motion);
+      this.updateTraffic(motion);
+    }
     this.label = this.labelAt(carPos.x, carPos.z);
+  }
+
+  /** Traffic on or off, and its density. Applied at once, without rebuilding the world. */
+  setTraffic(enabled: boolean, density: TrafficDensity): void {
+    this.traffic.setDensity(density);
+    this.traffic.setEnabled(enabled);
+  }
+
+  /** Traffic counters for tests and the performance report. */
+  trafficStats(): TrafficStats {
+    return this.traffic.getStats();
+  }
+
+  private updateTraffic(motion: StreamMotion): void {
+    this.clock += motion.dt;
+    this.traffic.update(motion.dt, { x: motion.x, z: motion.z, heading: motion.heading, speed: motion.speed });
+    // Collision discs for the cars near the player. The car's own contact code pushes the
+    // player out of them; the traffic cars are never moved by it.
+    this.traffic.collisionCircles(this.colliders.dynamic, motion.x, motion.z, 14);
+    this.trafficView.update(this.traffic.vehicles, this.clock);
+  }
+
+  /** True when the chunk covering (x, z) is loaded. Points outside every chunk (intercity roads) are not streamed, so count as loaded. */
+  private isLoadedAt(x: number, z: number): boolean {
+    if (this.streamingOff) return true;
+    for (const c of this.chunkBounds) {
+      if (x >= c.b.x0 && x <= c.b.x1 && z >= c.b.z0 && z <= c.b.z1) return this.streamer.chunk(c.id)?.state === 'loaded';
+    }
+    return true;
   }
 
   /** Latest streaming numbers (chunk counts, LOD, memory, loading indicator). */
@@ -168,6 +216,9 @@ export class WorldSet implements CityWorld {
   }
 
   dispose(): void {
+    this.traffic.clear();
+    this.trafficView.dispose();
+    this.colliders.dynamic.length = 0;
     this.streamer.dispose();
     for (const id of CITY_ORDER) this.cities[id].dispose();
     for (const g of this.connectionGroups) g.removeFromParent();

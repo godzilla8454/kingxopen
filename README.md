@@ -346,3 +346,26 @@ The four cities and all connections still build once at start, as before. What c
 **Limits.** Connection roads are not chunked. Trees are instanced per city, not per chunk. CPU memory is not reduced by streaming: about 53–96 MB of geometry copies stay in RAM. Frame rate is not measured, since headless rendering runs at about 1 fps.
 
 **Tests.** `stream.test.ts` in Node, 37/37: LOD hysteresis, preload, pinning, unload and reload, memory stable across 20 cycles, legacy mode, and the loading note. Browser checks: the road under the car was never unloaded in 40 samples, no console errors, and the World Map, four-city map, mobile map and connection drive all still pass.
+
+## Part 09: AI traffic
+
+**What is in place.** AI traffic runs on the existing road network, built from the city plans and intercity connections (`src/traffic/roadGraph.ts`, `worldGraph.ts`). The road graph has 5,016 lanes, 182 junctions (132 signalled), and 16 connection lanes. Checks: every lane has a successor, lane ends meet their successors exactly, connector lanes join the right outgoing lanes, and adjacent lanes run the same way.
+
+- **Vehicles.** Eight categories (hatchback, sedan, SUV, luxury, pickup, delivery van, city bus, heavy truck), each with its own size, palette and speed factor. Each vehicle has a small random size variation. City mixes are in `trafficModel.ts`. Visuals are instanced meshes (`TrafficRenderer.ts`), with indicator and brake lamps.
+- **Following.** Intelligent Driver Model (`idmAccel`) with per-category time headway and acceleration limits. Cars follow the player too, so they brake when the player blocks the lane.
+- **Speed.** Cars plan ahead along the lanes they will travel. They slow gradually for curves and exits, with a curve limit from lateral acceleration (4.5 m/s²).
+- **Signals.** Red/yellow/green with 14 s green, 3 s yellow and 1.5 s all-red by default (`DEFAULT_TIMING`). A car goes on yellow only if it can reach the line during the yellow. Once it has decided to go, it keeps that decision. Red stops cars unless they are already on the line.
+- **Junctions.** Inside a junction, the car that entered first has right of way. A later car keeps a gap to any car within 10 m. Signalled junctions use phases, and unsignalled junctions also wait for a junction that is occupied.
+- **Lane changes.** Only when the target lane is clear ahead and behind, with indicators, over 2.5 s. Cars keep the exit that belongs to the lane they are on.
+- **Collisions.** Traffic cars are circles in `WorldColliders.dynamic`, refreshed each frame within 14 m of the player. The player's existing contact code pushes the player out. Traffic cars are never moved by contact, so nothing teleports.
+- **Spawning.** Cars spawn in a ring 110–260 m from the player, only on loaded chunks, and never in the 55° cone ahead. They despawn when far away or when their chunk unloads, and never while in view. Cars that have been blocked for 45 s are removed when out of view.
+- **Density and settings.** Settings gains Traffic On/Off and Density Low/Medium/High (caps 18/32/48). Low density is the default on low-end devices. Density is applied at once, without rebuilding the world.
+
+**Tested (Node, real road graph).** `/tmp/kxunit` suites, run outside the repository. Graph checks: 13/13. Simulation at Medium density: 15/18 pass. Browser (headless Chromium, 1 fps): no console errors or warnings at Medium, Low and traffic-off; cars spawn and the traffic telemetry is exposed on `canvas.dataset.traffic`.
+
+**Known open issues (not yet met).**
+- Stuck cars: about 23% of removals at Medium (16 of 71) and about 30% at High are cars held for more than 45 s. They are removed out of view, but the target was under 10%.
+- Braking: 99th percentile deceleration is 4.5–5.7 m/s², and about 2–3% of updates are above 3.5 m/s². Firm braking happens when a car must yield to a crossing car.
+- Close passes: at High density the closest pair came to 1.75 m. The guard only checks the moving car, not the one it meets.
+- Performance: the traffic update is about 0.05 ms per frame in the browser run. Frame time on Android and desktop hardware was not measured, since headless runs at about 1 fps.
+- Not tested: real Android devices, long sessions for memory, and the first-person camera with traffic up close.

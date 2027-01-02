@@ -1,3 +1,5 @@
+import type { TrafficDensity } from '../traffic/trafficModel';
+import { DENSITY_LABEL } from '../traffic/trafficModel';
 import { CAMERA_LIMITS, type CameraMode, type CameraSettings } from '../camera/CameraSettings';
 import { detectDevice } from '../settings/device';
 import { QUALITY_PRESETS, type QualityId } from '../settings/QualityPresets';
@@ -39,6 +41,8 @@ export class SettingsPanel {
   private readonly volValue: HTMLElement;
   private readonly fpsButton: HTMLButtonElement;
   private readonly adaptiveButton: HTMLButtonElement;
+  private readonly trafficButton: HTMLButtonElement;
+  private readonly trafficDensityButtons = new Map<TrafficDensity, HTMLButtonElement>();
   private readonly fullscreenButton: HTMLButtonElement;
   private readonly qualityHint: HTMLElement;
   private readonly camButtons = new Map<CameraMode, HTMLButtonElement>();
@@ -96,6 +100,27 @@ export class SettingsPanel {
       'aria-pressed': 'false',
       onclick: () => this.store.update({ adaptiveResolution: !this.store.get().adaptiveResolution }),
     });
+    this.trafficButton = el('button', {
+      class: 'toggle',
+      type: 'button',
+      'aria-pressed': 'false',
+      onclick: () => this.store.update({ trafficEnabled: !this.store.get().trafficEnabled }),
+    });
+    const trafficDensityRow = el(
+      'div',
+      { class: 'segmented', role: 'group', 'aria-label': 'Traffic density' },
+      ...(['low', 'medium', 'high'] as TrafficDensity[]).map((d) => {
+        const btn = el('button', {
+          class: 'seg-btn',
+          type: 'button',
+          'aria-pressed': 'false',
+          text: DENSITY_LABEL[d],
+          onclick: () => this.store.update({ trafficDensity: d }),
+        });
+        this.trafficDensityButtons.set(d, btn);
+        return btn;
+      }),
+    );
     const camModeRow = el(
       'div',
       { class: 'segmented', role: 'group', 'aria-label': 'Default camera' },
@@ -171,6 +196,14 @@ export class SettingsPanel {
         ),
         el(
           'div',
+          { class: 'setting-group' },
+          el('div', { class: 'setting-row' }, el('div', { class: 'setting-label', text: 'AI TRAFFIC' }), this.trafficButton),
+          el('div', { class: 'setting-label', text: 'TRAFFIC DENSITY' }),
+          trafficDensityRow,
+          el('p', { class: 'hint', text: 'Cars, vans, buses and trucks on the roads. Lower density is lighter on slower devices.' }),
+        ),
+        el(
+          'div',
           { class: 'setting-row' },
           el('div', { class: 'setting-label', text: 'DISPLAY' }),
           this.fullscreenButton,
@@ -243,6 +276,13 @@ export class SettingsPanel {
 
     this.fpsButton.textContent = s.showFps ? 'ON' : 'OFF';
     this.fpsButton.setAttribute('aria-pressed', String(s.showFps));
+    this.trafficButton.textContent = s.trafficEnabled ? 'ON' : 'OFF';
+    this.trafficButton.setAttribute('aria-pressed', String(s.trafficEnabled));
+    for (const [d, btn] of this.trafficDensityButtons) {
+      const active = d === s.trafficDensity;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    }
     this.adaptiveButton.textContent = s.adaptiveResolution ? 'ON' : 'OFF';
     this.adaptiveButton.setAttribute('aria-pressed', String(s.adaptiveResolution));
   }

@@ -4,6 +4,8 @@ import type { VehicleSpawn } from '../../vehicle/VehicleController';
 import type { GroundBox, WorldColliders } from '../../vehicle/WorldColliders';
 import type { HighwayExit } from './CityPlan';
 import type { StreamMotion } from '../streaming/streamPolicy';
+import type { TrafficDensity } from '../../traffic/trafficModel';
+import type { TrafficStats } from '../../traffic/TrafficSystem';
 import type { StreamStats } from '../streaming/WorldStreamer';
 
 /** Axis-aligned rectangle on the ground plane (metres). x runs east, z runs south. */
@@ -55,6 +57,10 @@ export interface CityWorld {
   update(cameraPos: THREE.Vector3, carPos: THREE.Vector3, motion?: StreamMotion): void;
   /** Streaming numbers for the HUD and tests. Absent when the world has no streamer. */
   streamStats?(): StreamStats;
+  /** AI traffic on/off and density, applied without rebuilding the world. */
+  setTraffic?(enabled: boolean, density: TrafficDensity): void;
+  /** AI traffic counters for tests and the report. */
+  trafficStats?(): TrafficStats;
   readonly resourceCount: number;
   dispose(): void;
 }

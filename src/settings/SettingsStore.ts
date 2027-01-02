@@ -1,4 +1,5 @@
 import { clamp } from '../core/random';
+import type { TrafficDensity } from '../traffic/trafficModel';
 import { DEFAULT_CAMERA_SETTINGS, sanitizeCameraSettings, type CameraSettings } from '../camera/CameraSettings';
 import { defaultQualityFor, detectDevice, type DeviceInfo } from './device';
 import { isQualityId, type QualityId } from './QualityPresets';
@@ -13,6 +14,15 @@ export interface GameSettings extends CameraSettings {
   showFps: boolean;
   /** Lower resolution automatically when frame time stays high. */
   adaptiveResolution: boolean;
+  /** AI traffic on the roads. */
+  trafficEnabled: boolean;
+  /** Active traffic cap: low, medium or high. */
+  trafficDensity: TrafficDensity;
+}
+
+const TRAFFIC_DENSITIES: readonly TrafficDensity[] = ['low', 'medium', 'high'];
+function isTrafficDensity(v: unknown): v is TrafficDensity {
+  return typeof v === 'string' && (TRAFFIC_DENSITIES as readonly string[]).includes(v);
 }
 
 export const RESOLUTION_SCALE_MIN = 0.5;
@@ -27,6 +37,9 @@ export function defaultSettings(device: DeviceInfo = detectDevice()): GameSettin
     volume: 0.7,
     showFps: true,
     adaptiveResolution: device.mobile,
+    trafficEnabled: true,
+    // Conservative on low-end devices: the lowest traffic density is the default there.
+    trafficDensity: defaultQualityFor(device) === 'low' ? 'low' : 'medium',
     ...DEFAULT_CAMERA_SETTINGS,
   };
 }
@@ -47,6 +60,8 @@ export function sanitizeSettings(raw: unknown, base: GameSettings): GameSettings
     showFps: typeof r.showFps === 'boolean' ? r.showFps : base.showFps,
     adaptiveResolution:
       typeof r.adaptiveResolution === 'boolean' ? r.adaptiveResolution : base.adaptiveResolution,
+    trafficEnabled: typeof r.trafficEnabled === 'boolean' ? r.trafficEnabled : base.trafficEnabled,
+    trafficDensity: isTrafficDensity(r.trafficDensity) ? r.trafficDensity : base.trafficDensity,
     ...sanitizeCameraSettings(r, base),
   };
 }

@@ -294,6 +294,7 @@ export class Game {
     this.cameras.setSettings(s);
     this.hud.setFpsVisible(s.showFps);
     this.audio.setVolume(s.volume);
+    this.world?.setTraffic?.(s.trafficEnabled, s.trafficDensity);
 
     if (qualityChanged) this.buildWorld();
   }
@@ -315,6 +316,8 @@ export class Game {
     this.controller = new VehicleController(this.world.colliders, devStartFromUrl(location.search) ?? this.world.spawn);
     if (snapshot) this.controller.restore(snapshot);
     this.cameras.setOccluders(this.world.occluders);
+    const ts = this.store.get();
+    this.world.setTraffic?.(ts.trafficEnabled, ts.trafficDensity);
     this.builtQuality = this.quality;
     console.info(
       `[KX] world built in ${Math.round(performance.now() - t0)} ms · quality ${this.quality.label} · ${this.world.resourceCount} GPU resources`,
@@ -465,6 +468,26 @@ export class Game {
       camBlend: this.cameras.transitioning,
     });
     // Streaming and GPU counters, for tests and the performance report. Not shown to players.
+    const tr = this.world.trafficStats?.();
+    if (tr) {
+      this.canvas.dataset.traffic = JSON.stringify({
+        enabled: tr.enabled,
+        density: tr.density,
+        active: tr.active,
+        cap: tr.cap,
+        byCategory: tr.byCategory,
+        byOwner: tr.byOwner,
+        spawned: tr.spawned,
+        despawned: tr.despawned,
+        stuckDespawned: tr.stuckDespawned,
+        laneChanges: tr.laneChanges,
+        signalStops: tr.signalStops,
+        yields: tr.yields,
+        uturns: tr.uturns,
+        integrations: tr.integrations,
+        updateMs: +tr.updateMs.toFixed(3),
+      });
+    }
     const st = this.world.streamStats?.();
     if (st) {
       const info = this.render.renderer.info;

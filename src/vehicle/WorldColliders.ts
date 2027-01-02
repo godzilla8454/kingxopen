@@ -35,6 +35,8 @@ const BOX_RESTITUTION = 0.05;
 export class WorldColliders {
   readonly boxes: GroundBox[] = [];
   readonly circles: GroundCircle[] = [];
+  /** Moving discs (traffic) near the car, refreshed every frame by the traffic system. */
+  readonly dynamic: GroundCircle[] = [];
   /** Kerb line: the car's body circles may not cross |z| > curbZ (Infinity = no kerb wall). */
   readonly curbZ: number;
   readonly worldLimitX: number;
@@ -121,19 +123,24 @@ export class WorldColliders {
     // Solid discs: circle vs circle.
     const px = p.x + p.forwardX * offset;
     const pz = p.z + p.forwardZ * offset;
-    for (const c of this.circles) {
-      const dx = px - c.cx;
-      const dz = pz - c.cz;
-      const min = R + c.r;
-      const d2 = dx * dx + dz * dz;
-      if (d2 >= min * min) continue;
-      const d = Math.sqrt(d2);
-      const nx = d > 1e-6 ? dx / d : 1;
-      const nz = d > 1e-6 ? dz / d : 0;
-      const pen = min - d;
-      p.x += nx * pen;
-      p.z += nz * pen;
-      p.bounce(nx, nz, BOX_RESTITUTION);
+    // Static discs, then the moving traffic discs near the car. The car is pushed out of both;
+    // other vehicles are never moved by this (no teleporting after a collision).
+    for (let pass = 0; pass < 2; pass++) {
+      const list = pass === 0 ? this.circles : this.dynamic;
+      for (const c of list) {
+        const dx = px - c.cx;
+        const dz = pz - c.cz;
+        const min = R + c.r;
+        const d2 = dx * dx + dz * dz;
+        if (d2 >= min * min) continue;
+        const d = Math.sqrt(d2);
+        const nx = d > 1e-6 ? dx / d : 1;
+        const nz = d > 1e-6 ? dz / d : 0;
+        const pen = min - d;
+        p.x += nx * pen;
+        p.z += nz * pen;
+        p.bounce(nx, nz, BOX_RESTITUTION);
+      }
     }
   }
 }
