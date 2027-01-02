@@ -3,6 +3,7 @@ import { el, setShown } from './dom';
 export interface PauseCallbacks {
   onResume(): void;
   onSettings(): void;
+  onWorldMap(): void;
   onMainMenu(): void;
 }
 
@@ -25,6 +26,8 @@ export class PauseMenu {
             el('span', { class: 'menu-btn-label', text: 'RESUME' })),
           el('button', { class: 'menu-btn', type: 'button', onclick: cb.onSettings },
             el('span', { class: 'menu-btn-label', text: 'SETTINGS' })),
+          el('button', { class: 'menu-btn', type: 'button', onclick: cb.onWorldMap },
+            el('span', { class: 'menu-btn-label', text: 'WORLD MAP' })),
           el('button', { class: 'menu-btn', type: 'button', onclick: cb.onMainMenu },
             el('span', { class: 'menu-btn-label', text: 'MAIN MENU' })),
         ),

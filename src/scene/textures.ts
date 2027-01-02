@@ -42,8 +42,7 @@ function toTexture(canvas: HTMLCanvasElement, aniso: number, tracker: ResourceTr
   return tracker.track(tex);
 }
 
-export function createAsphaltTexture(tracker: ResourceTracker, aniso: number): THREE.CanvasTexture {
-  const size = 256;
+export function createAsphaltTexture(tracker: ResourceTracker, aniso: number, size = 256): THREE.CanvasTexture {
   const canvas = makeCanvas(size);
   const ctx = canvas.getContext('2d')!;
   const rnd = mulberry32(7);
@@ -69,8 +68,7 @@ export function createGrassTexture(tracker: ResourceTracker, aniso: number): THR
  * Buildings map UVs in world units, so windows keep a real-world size regardless
  * of building dimensions.
  */
-export function createFacadeTexture(tracker: ResourceTracker, aniso: number): THREE.CanvasTexture {
-  const size = 128;
+export function createFacadeTexture(tracker: ResourceTracker, aniso: number, size = 128): THREE.CanvasTexture {
   const canvas = makeCanvas(size);
   const ctx = canvas.getContext('2d')!;
   ctx.fillStyle = '#f2efe9';

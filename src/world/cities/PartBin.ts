@@ -57,6 +57,7 @@ export class PartBin {
     for (const cell of this.cells.values()) {
       const geo = tracker.track(mergeParts(cell.parts));
       const mesh = new THREE.Mesh(geo, materials[cell.kind]);
+      mesh.userData.kind = cell.kind;
       mesh.castShadow = shadows && cell.kind !== 'asphalt' && cell.kind !== 'paint';
       mesh.receiveShadow = cell.kind !== 'paint';
       const key = `${cell.ix}:${cell.iz}`;

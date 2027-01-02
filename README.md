@@ -252,3 +252,97 @@ Open ROYAL CITY with the developer parameter `?city=royal` (for example `http://
 - **HUD:** the header under "KING X STREET" shows the active city name.
 
 Limitations: curved roads are not built (the road model uses axis-aligned rectangles); assets are procedural, not GLB; no city-select menu entry; Royal City's park and petrol station reuse KING's builders; both cities use the shared fog and sky. Browser tests were run in headless software rendering at about 1–2 fps, so timing-based drive checks are approximate.
+
+## World Map and minimap
+
+- **World Map** (main menu or pause menu): a canvas map of the real world. It draws each city's actual roads (highway, avenue, street, plaza and lot surfaces), blocks, districts, landmark footprints, roundabouts, junctions and boundary exits, all from the city plans. Coordinates are metres: x east, z south. KING CITY is centred at (0, 0), ROYAL CITY at (1400, 0).
+- Controls: drag to pan, wheel or pinch to zoom, +/− buttons, RESET MAP VIEW, CENTRE ON ME (while driving), tap a city to select it. Selecting a destination shows the route status.
+- **Routes**: a route is shown only over an open link. KING and ROYAL are joined by a *planned* link (Part 07 bridge corridor), so the map reports ROUTE NOT AVAILABLE and draws a dashed reservation line, labelled NOT BUILT. No road or bridge is drawn for it.
+- **CITY 3 and CITY 4** are reserved registry slots (dashed boundary, no roads). They are not built.
+- **Rivers and water**: none exist in the 3D world, so none are drawn.
+- **Minimap**: a live circle in the bottom-left of the driving screen. Each city's geometry is painted once into a bitmap when the city is built; each frame only moves that bitmap so the player is at the centre, and rotates the arrow to the vehicle's heading (north-up). It uses the interpolated vehicle pose, so it follows the car in real time. On touch screens it sits above the steering pad; on desktop the HUD meters move above it.
+- Adding a city: give it a `CityPlan` and a registry entry (`src/world/cities/registry.ts`). Its map data is derived from the plan, so the World Map and minimap pick it up without changes to the map code. A bridge appears on the map only once its link is marked `open` and has a `path`.
+- Files: registry `src/world/cities/registry.ts`; map data `src/world/map/mapModel.ts`; painter `src/ui/mapPaint.ts`; full map `src/ui/WorldMap.ts`; minimap `src/ui/Minimap.ts`.
+
+## Part 06: METRO CITY and COASTAL CITY
+
+Two more playable cities, built through the same plan, builder and validation systems as KING and ROYAL. KING and ROYAL are unchanged.
+
+| City | Centre (m) | Bounds | Notes |
+| --- | --- | --- | --- |
+| KING CITY | (0, 0) | ±600 | unchanged |
+| ROYAL CITY | (1400, 0) | x 900–1900, z ±500 | unchanged |
+| METRO CITY | (−1400, 0) | x −1900…−900, z ±500 | 9×9 grid, Metro Expressway, Central Flyover, Sky Tower, Metro Mall |
+| COASTAL CITY | (0, −1400) | x ±500, z −1900…−900 | sea on the north edge, Coast Highway, Point Light, Seabreeze Resort |
+
+- Gaps: every pair of cities is at least 300 m apart. Each gap is a reserved corridor for the Part 07 bridge and highway system. No link is open, so no route uses them and no road is drawn across them.
+- Water: COASTAL's sea is real 3D water (`WaterArea` in the plan) and is drawn on the World Map. It lies outside every city's bounds.
+- Flyovers: `Flyover` in the plan is visual only. The deck sits 7 m up with pillars in park sites, and has no ramps. Cars pass beneath it. It is not a driveable road.
+- Developer access: `?city=metro` and `?city=coastal`, as with `?city=royal`.
+- Checks: `validateLayout` and `validateFlyovers` pass for all four cities. No city bounds overlap. Link exits exist. Map browser test `map4` passes (4 playable, selection works). Driving probes for METRO, COASTAL, KING and ROYAL: 0 console errors.
+- Not yet done: a mobile (Android) pass on the new cities, and per-quality tuning of the new cities. Both are listed for later.
+
+## Part 07: intercity highways and the connected world
+
+All four cities are now one driveable world: one scene, one car, no loading screen between cities.
+
+**Connections** (`src/world/roads/connectionPlan.ts`, the single source of truth). Each has a unique ID, start and finish coordinates, connected cities, type (highway), lanes (2 each way), width taper, shoulder, speed limit (120 km/h) and status (open).
+
+| ID | From → To | Length | Width (half) |
+| --- | --- | --- | --- |
+| king-royal | KING east exit (600, 0) → ROYAL west exit (900, 0) | 300 m | 10 → 12 m |
+| king-metro | KING west exit (−600, 0) → METRO east exit (−900, 0) | 300 m | 10 → 14 m |
+| king-coastal | KING north exit (0, −600) → COASTAL south exit (0, −900) | 300 m | 10 → 14 m |
+| metro-coastal | METRO north exit (−1400, −500) → COASTAL west exit (−500, −1540), 150 m bend at (−1400, −1540) | 1,876 m | 12 → 10 m |
+
+- Each endpoint sits exactly on a real city exit and heads into the correct city. Each city's perimeter wall is cut at every connection, and the gap is sized to the barriers.
+- Barriers: concrete, 0.85 m high, on both shoulders. Their colliders are axis-aligned boxes, so the car cannot leave the carriageway.
+- Built per connection: asphalt, shoulders, edge lines, double yellow centre line, dashed lane dividers, lamps every 60 m, trees, speed-limit boards every 400 m, and gantry direction boards at each end.
+- Validation (`validateConnections`) checks the endpoints, the headings, that no centreline enters a city, the curve radius (minimum 120 m), and the wall gaps.
+- Nothing is faked: a connection exists only when it is listed, and only listed connections are drivable or shown as routes.
+
+**World structure** (`src/world/cities/WorldSet.ts`). All four cities and all connections are built into one scene. Sky, lighting and the car are shared. Colliders and camera occluders are merged. A wide base ground sits under everything. Each city's ground margin is now 60 m, so neighbouring grounds do not overlap.
+
+**Maps.** The World Map draws each open connection in the highway colour at its real width. A selected route turns green. The minimap bakes each city and each connection once, and draws whichever overlap the view. The HUD name follows the car: the city it is in, or the connection it is driving on.
+
+**Developer access.** `?city=metro` and `?city=coastal` pick the spawn city. `?start=x,z,heading` places the car at a given position for testing.
+
+**Tests.**
+- Node drive, real `VehicleController` with merged colliders: KING → ROYAL, KING → METRO, KING → COASTAL and METRO → COASTAL all arrive, with no stall.
+- Browser: starting on the KING–ROYAL expressway, the HUD shows "KING–ROYAL Expressway", the car moves forward on the road, and there are no console errors.
+- World Map 36/36; four-city map 4/4 checks; mobile map and minimap 9/9; KING probe with 0 errors.
+
+**Not built in Part 07**, with the reason:
+- **Bridges and overpasses.** No water or road crossing exists on any corridor, so none are needed. The vehicle model is ground-level, so elevated decks would also need a height path. None is faked.
+- **Ramps, merge lanes and separate highway entrances.** Connections meet city exits directly.
+- **Hills, scenic viewpoints, rest areas and fuel stops on corridors.** Not built.
+- **Streaming.** All four cities are built at start. Android load time and memory are not measured.
+
+## Part 08: world streaming
+
+The four cities and all connections still build once at start, as before. What changed is how much of that world is drawn, kept on the GPU, and updated each frame.
+
+**Chunks** (`src/world/cities/PartBin.ts`, `src/world/streaming/`). Each 150 m city chunk is a streamable asset with an ID (`king:3:2`), world bounds, a state (`unloaded`, `loading`, `loaded`), an LOD tier (`near`, `mid`, `far`), and a CPU memory figure. About 211 chunks cover the four cities.
+
+**Loading rules** (`streamPolicy.ts`, `WorldStreamer.ts`):
+- A chunk loads when its nearest edge is within the fog distance. New chunks therefore appear fully fogged.
+- Chunks ahead on the predicted path (6 s at current speed, up to 400 m) are loaded early.
+- A chunk unloads only beyond fog distance + 80 m, and only after 2 s out of range. This stops repeated load and unload at a boundary.
+- The chunk under the car, and anything within 160 m, is pinned and never unloaded.
+- A city's ground, trees and landmarks are shown only within 1100 m of its bounds.
+
+**Memory.** Unloading disposes the chunk's GPU buffers. The CPU copy is kept, so a reload does not rebuild the city. Materials and textures are shared by all four cities, created once per world, and never disposed by streaming.
+
+**LOD.** Near: full detail and shadows. Mid: no shadow casting. Far: road paint and double-sided decoration hidden. Transitions use a 20 m hysteresis band.
+
+**Never streamed:** collision boxes, the ground plane, the sea, the sky, the car, and the connection roads. Collision is therefore always ready, and the car cannot fall through an unloaded area.
+
+**Loading note.** A small "LOADING AREA" pill at bottom centre appears only when chunks within 120 m and inside the ±50° view cone have not yet been drawn for 0.4 s. It is hidden on menus.
+
+**Graphics presets.** Low, medium and high now set: streaming range (via fog distance), LOD distances, facade texture (64 / 128 / 128 px) and asphalt texture (128 / 256 / 256 px).
+
+**Developer option:** `?stream=off` restores the previous visibility rule, for comparison only.
+
+**Limits.** Connection roads are not chunked. Trees are instanced per city, not per chunk. CPU memory is not reduced by streaming: about 53–96 MB of geometry copies stay in RAM. Frame rate is not measured, since headless rendering runs at about 1 fps.
+
+**Tests.** `stream.test.ts` in Node, 37/37: LOD hysteresis, preload, pinning, unload and reload, memory stable across 20 cycles, legacy mode, and the loading note. Browser checks: the road under the car was never unloaded in 40 samples, no console errors, and the World Map, four-city map, mobile map and connection drive all still pass.

@@ -3,6 +3,7 @@ import { el, setShown } from './dom';
 export interface MainMenuCallbacks {
   onPlay(): void;
   onSettings(): void;
+  onWorldMap(): void;
   onExit(): void;
   onInstall(): void;
 }
@@ -57,7 +58,7 @@ export class MainMenu {
           { class: 'menu-buttons', 'aria-label': 'Menu options' },
           menuButton('PLAY', { primary: true, onClick: cb.onPlay }),
           menuButton('GARAGE', { disabled: true, badge: 'COMING SOON' }),
-          menuButton('WORLD MAP', { disabled: true, badge: 'COMING SOON' }),
+          menuButton('WORLD MAP', { onClick: cb.onWorldMap }),
           menuButton('SETTINGS', { onClick: cb.onSettings }),
           this.installButton,
           menuButton('EXIT', { onClick: cb.onExit }),
