@@ -29,3 +29,6 @@ Thumbs.db
 # Generated icon artifacts are committed on purpose (they are PWA assets),
 # but intermediate render output is not.
 scripts/out/
+
+# Release archive (generated, not source)
+/king-x-street-project.zip

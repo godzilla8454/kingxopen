@@ -3,6 +3,8 @@ import type { Vehicle } from '../../vehicle/Vehicle';
 import type { VehicleSpawn } from '../../vehicle/VehicleController';
 import type { GroundBox, WorldColliders } from '../../vehicle/WorldColliders';
 import type { HighwayExit } from './CityPlan';
+import type { StreamMotion } from '../streaming/streamPolicy';
+import type { StreamStats } from '../streaming/WorldStreamer';
 
 /** Axis-aligned rectangle on the ground plane (metres). x runs east, z runs south. */
 export interface Rect {
@@ -50,7 +52,9 @@ export interface CityWorld {
   /** True when (x, z) lies on a drivable road surface (roads, plazas, lots). */
   isOnRoad(x: number, z: number): boolean;
   /** Per frame: shows the chunks near the car and keeps the shadow box on the car. */
-  update(cameraPos: THREE.Vector3, carPos: THREE.Vector3): void;
+  update(cameraPos: THREE.Vector3, carPos: THREE.Vector3, motion?: StreamMotion): void;
+  /** Streaming numbers for the HUD and tests. Absent when the world has no streamer. */
+  streamStats?(): StreamStats;
   readonly resourceCount: number;
   dispose(): void;
 }

@@ -22,6 +22,14 @@ export interface QualityPreset {
   fogNear: number;
   fogFar: number;
   maxAnisotropy: number;
+  /** Streaming: chunks closer than this keep full detail (metres). */
+  lodMidM: number;
+  /** Streaming: chunks beyond this drop paint and double-sided decoration (metres). */
+  lodFarM: number;
+  /** Facade window texture edge in pixels (lower on low-end presets). */
+  facadeTexPx: number;
+  /** Asphalt texture edge in pixels. */
+  asphaltTexPx: number;
 }
 
 export const QUALITY_PRESETS: Record<QualityId, QualityPreset> = {
@@ -39,6 +47,10 @@ export const QUALITY_PRESETS: Record<QualityId, QualityPreset> = {
     fogNear: 140,
     fogFar: 520,
     maxAnisotropy: 1,
+    lodMidM: 170,
+    lodFarM: 340,
+    facadeTexPx: 64,
+    asphaltTexPx: 128,
   },
   medium: {
     id: 'medium',
@@ -54,6 +66,10 @@ export const QUALITY_PRESETS: Record<QualityId, QualityPreset> = {
     fogNear: 170,
     fogFar: 760,
     maxAnisotropy: 4,
+    lodMidM: 260,
+    lodFarM: 480,
+    facadeTexPx: 128,
+    asphaltTexPx: 256,
   },
   high: {
     id: 'high',
@@ -69,6 +85,10 @@ export const QUALITY_PRESETS: Record<QualityId, QualityPreset> = {
     fogNear: 220,
     fogFar: 1000,
     maxAnisotropy: 8,
+    lodMidM: 380,
+    lodFarM: 680,
+    facadeTexPx: 128,
+    asphaltTexPx: 256,
   },
 };
 

@@ -73,6 +73,26 @@ export interface HighwayExit {
   dirZ: number;
 }
 
+/** Real water (the sea). Built into the 3D world and drawn on the map. */
+export interface WaterArea {
+  id: string;
+  name: string;
+  colour: string;
+  rect: Rect;
+}
+
+/**
+ * An elevated deck over a road. Visual only: it has no ramps, and vehicles pass beneath it,
+ * because the vehicle model is ground-level. Its two ends stand in park sites, never on a road.
+ */
+export interface Flyover {
+  id: string;
+  name: string;
+  rect: Rect;
+  /** Underside height above the road surface, metres. */
+  top: number;
+}
+
 export interface CityInput {
   id: string;
   name: string;
@@ -83,10 +103,14 @@ export interface CityInput {
   sites: readonly Site[];
   areas: readonly CityArea[];
   spawn: VehicleSpawn;
+  water?: readonly WaterArea[];
+  flyovers?: readonly Flyover[];
 }
 
 /** Everything a city builder needs, computed once from the input. */
 export interface CityPlan extends CityInput {
+  water: readonly WaterArea[];
+  flyovers: readonly Flyover[];
   /** Raw road rectangles (overlapping): strips, plazas and lots. Used for markings and placement. */
   rawRoads: { rect: Rect; kind: 'strip' | 'plaza' | 'lot'; ref: string }[];
   /** Non-overlapping drivable surfaces, for the asphalt mesh and road tests. */
@@ -142,6 +166,8 @@ export function assemblePlan(input: CityInput): CityPlan {
   const exits = exitsOf(input.strips, input.bounds);
   return {
     ...input,
+    water: input.water ?? [],
+    flyovers: input.flyovers ?? [],
     rawRoads,
     roads,
     blocks,

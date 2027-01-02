@@ -8,12 +8,15 @@ import { RenderManager } from '../core/RenderManager';
 import { InputManager } from '../input/InputManager';
 import { TouchControls } from '../input/TouchControls';
 import { InstallPrompt } from '../pwa/install';
-import { cityIdFromUrl, createCity, type CityId } from '../world/cities/registry';
+import { CITY_ENTRIES, CITY_LINKS, cityIdFromUrl, createWorld, devStartFromUrl, type CityId } from '../world/cities/registry';
+import { WorldMap, type PlayerFix } from '../ui/WorldMap';
+import { Minimap } from '../ui/Minimap';
 import type { CityWorld } from '../world/cities/CityTypes';
 import { detectDevice, isMobileDevice } from '../settings/device';
 import { cameraFarFor, QUALITY_PRESETS, type QualityPreset } from '../settings/QualityPresets';
 import { SettingsStore, type GameSettings } from '../settings/SettingsStore';
 import { Hud } from '../ui/Hud';
+import { StreamIndicator } from '../ui/StreamIndicator';
 import { MainMenu } from '../ui/MainMenu';
 import { PauseMenu } from '../ui/PauseMenu';
 import { SettingsPanel } from '../ui/SettingsPanel';
@@ -24,7 +27,7 @@ import { VehicleController, type VehicleSnapshot } from '../vehicle/VehicleContr
  * Screens: menu → playing ⇄ paused. Settings can be opened from the menu or
  * from the pause overlay and returns to whichever screen opened it.
  */
-export type GameState = 'menu' | 'playing' | 'paused' | 'settings';
+export type GameState = 'menu' | 'playing' | 'paused' | 'settings' | 'map';
 
 const WORLD_SEED = 20260101;
 
@@ -46,12 +49,15 @@ export class Game {
   private readonly audio = new AmbientAudio();
   private readonly install = new InstallPrompt();
   private readonly hud: Hud;
+  private readonly streamIndicator: StreamIndicator;
   private readonly menu: MainMenu;
   private readonly pause: PauseMenu;
   private readonly settingsPanel: SettingsPanel;
   private readonly uiRoot: HTMLElement;
 
   private world: CityWorld | null = null;
+  /** Last city name shown in the HUD, so the HUD is only updated when the car changes area. */
+  private hudName = '';
   /** City chosen by the `?city=` parameter (developer access). KING CITY by default. */
   private readonly cityId: CityId = cityIdFromUrl(location.search);
   private controller: VehicleController | null = null;
@@ -59,6 +65,9 @@ export class Game {
   private quality: QualityPreset;
   private state: GameState = 'menu';
   private settingsReturn: 'menu' | 'pause' = 'menu';
+  private mapReturn: 'menu' | 'pause' = 'menu';
+  private readonly worldMap: WorldMap;
+  private readonly minimap: Minimap;
   private running = false;
   private lastTime = 0;
   private frameIndex = 0;
@@ -86,29 +95,40 @@ export class Game {
     this.dynamicRes = new DynamicResolution((s) => this.render.setDynamicScale(s));
 
     this.hud = new Hud({ onPause: () => this.pauseGame(), onCamera: () => this.toggleCamera() });
+    this.streamIndicator = new StreamIndicator(document.body);
     this.touch = new TouchControls(this.input);
     this.menu = new MainMenu({
       onPlay: () => this.play(),
       onSettings: () => this.openSettings('menu'),
+      onWorldMap: () => this.openWorldMap('menu'),
       onExit: () => this.exit(),
       onInstall: () => void this.install.prompt(),
     });
     this.pause = new PauseMenu({
       onResume: () => this.resume(),
       onSettings: () => this.openSettings('pause'),
+      onWorldMap: () => this.openWorldMap('pause'),
       onMainMenu: () => this.toMainMenu(),
+    });
+    this.worldMap = new WorldMap({
+      onBack: () => this.closeWorldMap(),
+      loadedCity: () => this.cityId,
+      player: () => this.playerSnapshot(),
     });
     this.settingsPanel = new SettingsPanel(this.store, {
       onBack: () => this.closeSettings(),
       onToggleFullscreen: () => void this.toggleFullscreen(),
     });
 
+    this.minimap = new Minimap();
     this.uiRoot.append(
       this.hud.root,
+      this.minimap.root,
       this.touch.root,
       this.menu.root,
       this.pause.root,
       this.settingsPanel.root,
+      this.worldMap.root,
     );
 
     this.install.onChange((can) => this.menu.setInstallAvailable(can));
@@ -144,11 +164,13 @@ export class Game {
   }
 
   private onLook(dx: number, dy: number): void {
+    if (this.state === 'map') return; // the map handles its own pointer input
     if (this.state === 'menu' || this.state === 'settings') this.orbit.drag(dx, dy);
     else this.cameras.drag(dx, dy);
   }
 
   private onZoomWheel(dy: number): void {
+    if (this.state === 'map') return;
     if (this.state === 'menu' || this.state === 'settings') this.orbit.zoom(dy);
     else this.cameras.zoom(dy);
   }
@@ -168,6 +190,30 @@ export class Game {
   private toMainMenu(): void {
     this.state = 'menu';
     this.syncScreens();
+  }
+
+  private openWorldMap(from: 'menu' | 'pause'): void {
+    this.mapReturn = from;
+    this.state = 'map';
+    this.syncScreens();
+  }
+
+  private closeWorldMap(): void {
+    this.state = this.mapReturn === 'pause' ? 'paused' : 'menu';
+    this.syncScreens();
+  }
+
+  /** Player position for the map. Null until a vehicle exists. */
+  /** Interpolated pose for the map (same source as the camera and the minimap). */
+  private playerSnapshot(): PlayerFix | null {
+    const c = this.controller;
+    if (!c) return null;
+    return {
+      x: c.pose.x,
+      z: c.pose.z,
+      heading: c.pose.heading,
+      active: this.state === 'playing' || this.state === 'paused',
+    };
   }
 
   private openSettings(from: 'menu' | 'pause'): void {
@@ -192,6 +238,9 @@ export class Game {
       case 'settings':
         this.closeSettings();
         break;
+      case 'map':
+        this.closeWorldMap();
+        break;
       default:
         break; // menu: nothing to go back to
     }
@@ -211,6 +260,13 @@ export class Game {
     if (s === 'paused') this.pause.show();
     else this.pause.hide();
 
+    if (s === 'map') this.worldMap.show();
+    else this.worldMap.hide();
+
+    // The minimap belongs to the driving screen only (hidden while paused or on the map).
+    if (s === 'playing') this.minimap.show();
+    else this.minimap.hide();
+
     if (driving) this.hud.show();
     else this.hud.hide();
 
@@ -220,7 +276,7 @@ export class Game {
 
   /** Camera the renderer uses for the current screen. */
   private activeCamera(): THREE.PerspectiveCamera {
-    return this.state === 'menu' || this.state === 'settings' ? this.orbit.camera : this.cameras.camera;
+    return this.state === 'menu' || this.state === 'settings' || this.state === 'map' ? this.orbit.camera : this.cameras.camera;
   }
 
   // ------------------------------------------------------------- settings ---
@@ -247,14 +303,16 @@ export class Game {
     // Keep the car where it is when the world is rebuilt for a quality change.
     const snapshot: VehicleSnapshot | null = this.controller ? this.controller.snapshot() : null;
     if (this.world) this.world.dispose();
-    this.world = createCity(this.cityId, {
+    this.world = createWorld(this.cityId, {
       scene: this.scene,
       renderer: this.render.renderer,
       quality: this.quality,
       seed: WORLD_SEED,
+      streamingOff: new URLSearchParams(location.search).get('stream') === 'off',
     });
-    this.hud.setCityName(this.world.name);
-    this.controller = new VehicleController(this.world.colliders, this.world.spawn);
+    this.hudName = '';
+    this.minimap.setWorld(CITY_ENTRIES, CITY_LINKS);
+    this.controller = new VehicleController(this.world.colliders, devStartFromUrl(location.search) ?? this.world.spawn);
     if (snapshot) this.controller.restore(snapshot);
     this.cameras.setOccluders(this.world.occluders);
     this.builtQuality = this.quality;
@@ -345,6 +403,7 @@ export class Game {
 
     if (controller && world) {
       world.vehicle.sync(controller.pose, dt, controller.isBraking);
+      if (this.state === 'playing') this.minimap.update(controller.pose);
       // Cabin interior only when driving from the driver's seat (not on the menu turntable).
       world.vehicle.setCockpitVisible(driving && this.cameras.currentMode === 'first');
       if (driving) {
@@ -353,7 +412,20 @@ export class Game {
         this.orbit.target.set(controller.pose.x, 0.8, controller.pose.z);
         this.orbit.update(dt, 'menu');
       }
-      world.update(this.activeCamera().position, world.vehicle.root.position);
+      const ph = controller.physics;
+      world.update(this.activeCamera().position, world.vehicle.root.position, {
+        x: ph.x,
+        z: ph.z,
+        heading: ph.heading,
+        speed: ph.speed,
+        dt,
+      });
+      this.streamIndicator.set(driving && (world.streamStats?.().indicator ?? false));
+      // HUD name follows the car: the city it is in, or the connection it is driving on.
+      if (world.name !== this.hudName) {
+        this.hudName = world.name;
+        this.hud.setCityName(world.name);
+      }
     }
 
     if (this.state === 'playing') {
@@ -392,5 +464,19 @@ export class Game {
       camPos: this.cameras.camera.position.toArray().map((v) => +v.toFixed(2)),
       camBlend: this.cameras.transitioning,
     });
+    // Streaming and GPU counters, for tests and the performance report. Not shown to players.
+    const st = this.world.streamStats?.();
+    if (st) {
+      const info = this.render.renderer.info;
+      this.canvas.dataset.stream = JSON.stringify({
+        ...st,
+        gl: {
+          geometries: info.memory.geometries,
+          textures: info.memory.textures,
+          calls: info.render.calls,
+          triangles: info.render.triangles,
+        },
+      });
+    }
   }
 }
